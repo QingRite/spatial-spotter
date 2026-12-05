@@ -327,66 +327,90 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const updatePlan = useCallback(
     async (plan: WorkoutPlanRow[], liftOverride?: LiftOverride) => {
-      const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/plan`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          athlete_name: athleteName,
-          plan,
-          ...(liftOverride ? { lift_override: liftOverride } : {}),
-        }),
-      });
-      if (res.ok) {
-        setSession(await res.json());
+      try {
+        const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/plan`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            athlete_name: athleteName,
+            plan,
+            ...(liftOverride ? { lift_override: liftOverride } : {}),
+          }),
+        });
+        if (res.ok) {
+          setSession(await res.json());
+        } else {
+          pushToast('Could not save workout plan — check server connection.', 'error');
+        }
+      } catch {
+        pushToast('Network error saving workout plan.', 'error');
       }
     },
-    [roomCode, athleteName]
+    [roomCode, athleteName, pushToast]
   );
 
   const setLiftOverride = useCallback(
     async (lift: LiftOverride) => {
-      const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/plan`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lift_override: lift }),
-      });
-      if (res.ok) {
-        setSession(await res.json());
+      try {
+        const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/plan`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lift_override: lift }),
+        });
+        if (res.ok) {
+          setSession(await res.json());
+        } else {
+          pushToast('Could not update lift mode.', 'error');
+        }
+      } catch {
+        pushToast('Network error updating lift mode.', 'error');
       }
     },
-    [roomCode]
+    [roomCode, pushToast]
   );
 
   const startSet = useCallback(async () => {
     setRestRemainingSec(0);
-    const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/start`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ countdown_sec: 3 }),
-    });
-    if (!res.ok) {
-      pushToast('Failed to start set countdown.', 'error');
+    try {
+      const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ countdown_sec: 3 }),
+      });
+      if (!res.ok) {
+        pushToast('Failed to start set countdown.', 'error');
+      }
+    } catch {
+      pushToast('Network error starting set countdown.', 'error');
     }
   }, [roomCode, pushToast]);
 
   const stopSet = useCallback(async () => {
-    const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/stop`, {
-      method: 'POST',
-    });
-    if (!res.ok) {
-      pushToast('Failed to stop recording.', 'error');
+    try {
+      const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/stop`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        pushToast('Failed to stop recording.', 'error');
+      }
+    } catch {
+      pushToast('Network error stopping recording.', 'error');
     }
   }, [roomCode, pushToast]);
 
   const analyzeNow = useCallback(
     async (setNum?: number) => {
-      const q = setNum ? `?set_number=${setNum}` : '';
-      const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/analyze${q}`, {
-        method: 'POST',
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        pushToast(err.detail || 'No uploaded clips ready to analyze.', 'error');
+      try {
+        const q = setNum ? `?set_number=${setNum}` : '';
+        const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/analyze${q}`, {
+          method: 'POST',
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          pushToast(err.detail || 'No uploaded clips ready to analyze.', 'error');
+        }
+      } catch {
+        pushToast('Network error triggering analysis.', 'error');
       }
     },
     [roomCode, pushToast]
@@ -394,43 +418,59 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const loadGoldenSet = useCallback(
     async (goldenId: 1 | 2) => {
-      const res = await fetch(
-        `/api/demo/load?room=${encodeURIComponent(roomCode)}&set=${goldenId}`,
-        { method: 'POST' }
-      );
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        pushToast(err.detail || `Failed to load Golden Set ${goldenId}.`, 'error');
+      try {
+        const res = await fetch(
+          `/api/demo/load?room=${encodeURIComponent(roomCode)}&set=${goldenId}`,
+          { method: 'POST' }
+        );
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          pushToast(err.detail || `Failed to load Golden Set ${goldenId}.`, 'error');
+        }
+      } catch {
+        pushToast(`Network error loading Golden Set ${goldenId}.`, 'error');
       }
     },
     [roomCode, pushToast]
   );
 
   const clearRoom = useCallback(async () => {
-    const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/clear`, {
-      method: 'POST',
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setSession(data.state);
-      setRestRemainingSec(0);
-      navigate('/workout');
+    try {
+      const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/clear`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSession(data.state);
+        setRestRemainingSec(0);
+        navigate('/workout');
+      } else {
+        pushToast('Could not clear room session.', 'error');
+      }
+    } catch {
+      pushToast('Network error clearing room session.', 'error');
     }
-  }, [roomCode, navigate]);
+  }, [roomCode, navigate, pushToast]);
 
   const advanceNextSet = useCallback(async () => {
     const restSec = session?.plan_target?.rest_sec || 90;
-    const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/advance`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    if (res.ok) {
-      setSession(await res.json());
-      setRestRemainingSec(restSec);
-      navigate('/record');
+    try {
+      const res = await fetch(`/api/session/${encodeURIComponent(roomCode)}/advance`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      if (res.ok) {
+        setSession(await res.json());
+        setRestRemainingSec(restSec);
+        navigate('/record');
+      } else {
+        pushToast('Could not advance to next set.', 'error');
+      }
+    } catch {
+      pushToast('Network error advancing to next set.', 'error');
     }
-  }, [roomCode, session, navigate]);
+  }, [roomCode, session, navigate, pushToast]);
 
   const startRestTimer = useCallback((sec: number) => setRestRemainingSec(sec), []);
   const skipRestTimer = useCallback(() => setRestRemainingSec(0), []);

@@ -57,6 +57,8 @@ export interface FaultFinding {
   rep_number?: number | null;
   planes_involved: CameraAngle[];
   metric_key?: string | null;
+  fault_number?: number | null;
+  detection_owner?: string | null;
   measured_value?: string | null;
   rule_threshold?: string | null;
   explanation: string;

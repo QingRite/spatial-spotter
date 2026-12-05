@@ -14,17 +14,18 @@ import {
 } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
 import { CameraAngle, LiftType } from '../types';
+import { humanizeTrainerText } from '../utils/trainerVoice';
 
 const DEFAULT_HINTS: Record<CameraAngle, string> = {
-  front: 'Chest height · 2.0 m directly in front (Master Clock · L/R symmetry & forearm stack)',
-  side: 'Shoulder height · 2.0 m at 90° side profile (Trunk lean, lumbar arch & bar path)',
-  top: 'High 45° overhead angle · 1.8 m tilted down (Scapular-plane elbow path & rotational tilt)',
+  front: 'Front (45° High) · ~2 m away — checks even pressing, stacked wrists & shoulder shrug',
+  side: 'Side (Shoulder Height) · ~2 m away — watches lower-back arch, bar path & depth',
+  top: 'Overhead (High 45°) · elevated angle — checks elbow flare, grip width & dumbbells clanking',
 };
 
 const ROLE_SUBTITLES: Record<CameraAngle, string> = {
-  front: 'MASTER CLOCK · CORONAL PLANE',
-  side: 'SAGITTAL PLANE · SPINE & BAR PATH',
-  top: 'TRANSVERSE / HIGH-45° · SCAPULAR PLANE',
+  front: 'FRONT · MASTER CLOCK',
+  side: 'SIDE · PROFILE VIEW',
+  top: 'TOP · OVERHEAD VIEW',
 };
 
 export const PairPage: React.FC = () => {
@@ -57,7 +58,7 @@ export const PairPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs font-mono text-slate-400">
-            STEP 2 OF 4 · MULTI-PHONE SPATIAL PAIRING · ROOM{' '}
+            CAMERA SETUP · ROOM{' '}
             <span className="text-[#B8FF00] font-bold">{roomCode}</span>
           </p>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
@@ -116,7 +117,7 @@ export const PairPage: React.FC = () => {
                   >
                     {angle} CAM
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400">
+                  <span className="text-xs font-mono text-slate-300 text-right">
                     {ROLE_SUBTITLES[angle]}
                   </span>
                 </div>
@@ -130,7 +131,7 @@ export const PairPage: React.FC = () => {
 
                 {/* Placement Hint */}
                 <p className="text-xs text-slate-300 leading-relaxed bg-[#090B0E]/80 border border-[#242D3D] rounded-xl p-3">
-                  {hints[angle]}
+                  {humanizeTrainerText(hints[angle])}
                 </p>
 
                 {/* Live 3-Point Readiness Checklist */}
@@ -138,7 +139,9 @@ export const PairPage: React.FC = () => {
                   <CheckRow label="WebSocket Connected" ok={Boolean(p?.connected)} icon={Wifi} />
                   <CheckRow label="Rear Camera Active" ok={Boolean(p?.camera_on)} icon={Camera} />
                   <CheckRow
-                    label="Landscape Orientation"
+                    label={
+                      angle === 'front' ? 'Portrait Orientation' : 'Landscape Orientation'
+                    }
                     ok={Boolean(p?.landscape)}
                     icon={Smartphone}
                   />
@@ -146,7 +149,7 @@ export const PairPage: React.FC = () => {
               </div>
 
               {/* Quick Dev / Copy Helpers */}
-              <div className="mt-5 pt-3 border-t border-[#242D3D] flex items-center justify-between text-[11px] font-mono">
+              <div className="mt-5 pt-3 border-t border-[#242D3D] flex items-center justify-between text-xs font-mono">
                 <button
                   onClick={() => copyLink(camUrl, angle)}
                   className="text-slate-400 hover:text-white underline"
@@ -172,12 +175,12 @@ export const PairPage: React.FC = () => {
       <div className="rounded-2xl bg-[#11151C] border border-[#242D3D] p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <p className="text-sm font-bold text-white">
-            Readiness: {readyCount} / 3 phones locked in landscape
+            Readiness: {readyCount} / 3 phones oriented (Front portrait · Side &amp; Top landscape)
           </p>
           <p className="text-xs text-slate-400">
             {allReady
-              ? 'All 3 cameras connected, streaming, and oriented in landscape. Ready to spot!'
-              : 'Scan each QR code, tap "Enable Camera", and rotate all 3 phones sideways into landscape.'}
+              ? 'All 3 cameras connected, streaming, and properly oriented. Ready to spot!'
+              : 'Scan each QR code, tap "Enable Camera", keep Front upright in portrait and Side (wide-angle) & Top sideways in landscape.'}
           </p>
         </div>
 

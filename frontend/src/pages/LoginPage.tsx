@@ -28,7 +28,7 @@ export const LoginPage: React.FC = () => {
           Step into the Smart Rack
         </h1>
         <p className="mt-2 text-sm text-slate-400 leading-relaxed">
-          Three phones capture every rep in 3D, deterministic CV measures joint angles & bar speed, and one concise cue lands on your watch before the next set.
+          Three phones watch every rep from front, side, and overhead — catching hidden form breakdowns and sending one simple cue to your watch before your next set.
         </p>
 
         <form onSubmit={handleContinue} className="mt-6 space-y-4">

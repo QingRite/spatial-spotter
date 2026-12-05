@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   CheckCircle2,
   Circle,
   Loader2,
   Play,
+  QrCode,
   Square,
   Timer,
   UploadCloud,
 } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
 import { CameraAngle } from '../types';
+import { friendlyLiftName } from '../utils/trainerVoice';
 
 function formatElapsed(sec: number): string {
   const mins = Math.floor(sec / 60);
@@ -61,6 +64,30 @@ export const RecordPage: React.FC = () => {
 
   const uploadedAngles = session?.uploaded_angles || [];
   const expectedCount = session?.expected_angles?.length || 3;
+  const readyCount = (['front', 'side', 'top'] as CameraAngle[]).filter(
+    (a) => session?.phones?.[a]?.ready
+  ).length;
+  const allReady = session?.all_phones_ready ?? false;
+
+  // Spacebar shortcut for hands-off gym/stage Start & Stop control
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON' || t.tagName === 'SELECT')) {
+        return;
+      }
+      if (captureState === 'idle' && !isCountingDown) {
+        e.preventDefault();
+        startSet();
+      } else if (isCountingDown || isActivelyRecording) {
+        e.preventDefault();
+        stopSet();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [captureState, isCountingDown, isActivelyRecording, startSet, stopSet]);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
@@ -75,7 +102,7 @@ export const RecordPage: React.FC = () => {
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
             {target
               ? `${target.exercise} · ${target.reps} reps @ ${target.weight}`
-              : `Set ${setNum} · Shoulder Press / Auto-Detect`}
+              : `Set ${setNum} · ${friendlyLiftName(session?.effective_lift)}`}
           </h1>
         </div>
 
@@ -149,14 +176,17 @@ export const RecordPage: React.FC = () => {
             FRONT (Master) · SIDE · TOP capturing @ 15 fps
           </p>
 
-          <div>
+          <div className="space-y-3">
             <button
               onClick={stopSet}
               className="inline-flex items-center justify-center gap-3 px-10 py-5 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-black text-xl shadow-lg transition-transform active:scale-[0.98]"
             >
               <Square className="w-6 h-6 fill-white" />
-              <span>■ Stop set {setNum}</span>
+              <span>Stop set {setNum}</span>
             </button>
+            <p className="text-xs font-mono text-red-200/70">
+              Press <kbd className="px-1.5 py-0.5 rounded bg-red-950/70 border border-red-500/40 text-red-100">Space</kbd> to stop
+            </p>
           </div>
         </div>
       ) : isUploading ? (
@@ -183,32 +213,51 @@ export const RecordPage: React.FC = () => {
             {(['front', 'side', 'top'] as CameraAngle[]).map((ang) => {
               const p = session?.phones?.[ang];
               const done = uploadedAngles.includes(ang) || p?.upload_status === 'uploaded';
+              const hasErr = p?.upload_status === 'error';
+              const pct = done ? 100 : p?.upload_progress || 0;
               return (
                 <div
                   key={ang}
-                  className={`p-4 rounded-xl border flex items-center justify-between ${
+                  className={`p-4 rounded-xl border space-y-2.5 ${
                     done
                       ? 'bg-[#B8FF00]/10 border-[#B8FF00] text-[#B8FF00]'
+                      : hasErr
+                      ? 'bg-red-950/35 border-red-500/60 text-red-200'
                       : 'bg-[#090B0E] border-[#242D3D] text-slate-400'
                   }`}
                 >
-                  <span className="font-mono font-bold uppercase text-sm">{ang} CAM</span>
-                  {done ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold">
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Uploaded</span>
-                    </span>
-                  ) : p?.connected ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-mono">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{p.upload_progress || 0}%</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-xs opacity-60">
-                      <Circle className="w-3.5 h-3.5" />
-                      <span>Offline</span>
-                    </span>
-                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-bold uppercase text-sm">{ang} CAM</span>
+                    {done ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold">
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Uploaded</span>
+                      </span>
+                    ) : hasErr ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-red-300">
+                        <AlertTriangle className="w-4 h-4" />
+                        <span>Failed</span>
+                      </span>
+                    ) : p?.connected ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-slate-200">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#B8FF00]" />
+                        <span>{pct}%</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs opacity-60">
+                        <Circle className="w-3.5 h-3.5" />
+                        <span>Offline</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-[#181E29] overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-200 ${
+                        hasErr ? 'bg-red-500' : 'bg-[#B8FF00]'
+                      }`}
+                      style={{ width: `${hasErr ? 100 : pct}%` }}
+                    />
+                  </div>
                 </div>
               );
             })}
@@ -229,23 +278,73 @@ export const RecordPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="rounded-3xl bg-[#11151C] border border-[#242D3D] p-10 sm:p-14 text-center space-y-7">
+        <div className="rounded-3xl bg-[#11151C] border border-[#242D3D] p-8 sm:p-12 text-center space-y-6">
+          {/* Glanceable Camera Readiness Strip */}
+          <div
+            className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-left ${
+              allReady
+                ? 'bg-[#121A14] border-[#B8FF00]/40'
+                : 'bg-amber-950/25 border-amber-500/40'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <span className={`font-bold ${allReady ? 'text-[#B8FF00]' : 'text-amber-300'}`}>
+                {allReady ? '3/3 CAMERAS READY' : `${readyCount}/3 CAMERAS READY`}
+              </span>
+              {(['front', 'side', 'top'] as CameraAngle[]).map((ang) => {
+                const p = session?.phones?.[ang];
+                const ok = Boolean(p?.ready);
+                const issue = !p?.connected
+                  ? 'offline'
+                  : !p?.camera_on
+                  ? 'cam off'
+                  : ang === 'front'
+                  ? 'rotate portrait'
+                  : 'rotate landscape';
+                return (
+                  <span
+                    key={ang}
+                    className={`px-2 py-0.5 rounded-full border uppercase text-[11px] ${
+                      ok
+                        ? 'bg-[#B8FF00]/15 border-[#B8FF00]/40 text-[#B8FF00]'
+                        : 'bg-[#090B0E] border-amber-500/30 text-amber-200'
+                    }`}
+                  >
+                    {ang} {ok ? '✓' : `· ${issue}`}
+                  </span>
+                );
+              })}
+            </div>
+            {!allReady && (
+              <button
+                onClick={() => navigate('/pair')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#181E29] hover:bg-[#222B3B] border border-amber-500/40 text-xs font-semibold text-amber-200"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>Pair / Fix Cameras</span>
+              </button>
+            )}
+          </div>
+
           <p className="text-xs font-mono uppercase tracking-widest text-slate-400">
             3-SECOND SYNCED COUNTDOWN ACROSS LAPTOP + 3 PHONES
           </p>
 
-          <div>
+          <div className="space-y-3">
             <button
               onClick={startSet}
               className="inline-flex items-center justify-center gap-3.5 px-12 py-6 rounded-2xl bg-[#B8FF00] hover:bg-[#a6e600] text-black font-black text-2xl shadow-[0_0_35px_rgba(184,255,0,0.3)] transition-transform active:scale-[0.98]"
             >
               <Play className="w-7 h-7 fill-black" />
-              <span>● Start set {setNum}</span>
+              <span>Start set {setNum}</span>
             </button>
+            <p className="text-xs font-mono text-slate-400">
+              or press <kbd className="px-1.5 py-0.5 rounded bg-[#181E29] border border-[#242D3D] text-slate-200">Space</kbd> to start
+            </p>
           </div>
 
           <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Starts a 3–2–1 countdown so you can grip the dumbbells or bar at shoulder level before Rep 1 begins.
+            Gives you a 3–2–1 countdown to get into position before Rep 1 begins.
           </p>
         </div>
       )}

@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Award, CheckCircle2, Eye, Play, RotateCcw, ShieldAlert } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
+import { formatFindingForTrainer } from '../utils/trainerVoice';
 
 export const SummaryPage: React.FC = () => {
   const { athleteName, session, setSelectedSetNumber, clearRoom } = useSession();
   const navigate = useNavigate();
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const completedSets = Object.values(session?.sets || {})
     .filter((s) => s.status === 'complete' && s.analysis)
@@ -50,13 +52,34 @@ export const SummaryPage: React.FC = () => {
             <span>Record Another Set</span>
           </button>
 
-          <button
-            onClick={clearRoom}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#B8FF00] text-black text-xs font-extrabold"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Start New Session</span>
-          </button>
+          {confirmReset ? (
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-red-950/60 border border-red-500/50">
+              <span className="text-xs font-medium text-red-200">Clear all sets?</span>
+              <button
+                onClick={() => {
+                  clearRoom();
+                  setConfirmReset(false);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold"
+              >
+                Confirm
+              </button>
+              <button
+                onClick={() => setConfirmReset(false)}
+                className="px-2 py-1 rounded-lg bg-[#181E29] text-slate-300 text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setConfirmReset(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#B8FF00] hover:bg-[#a6e600] text-black text-xs font-extrabold transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Start New Session</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -116,6 +139,7 @@ export const SummaryPage: React.FC = () => {
                   a.findings.find((f) => f.severity === 'red') ||
                   a.findings.find((f) => f.severity === 'amber') ||
                   a.findings[0];
+                const mainFaultCopy = mainFault ? formatFindingForTrainer(mainFault) : null;
 
                 return (
                   <tr key={s.set_number} className="hover:bg-[#161C26]">
@@ -155,7 +179,7 @@ export const SummaryPage: React.FC = () => {
                             <CheckCircle2 className="w-4 h-4 text-[#B8FF00] shrink-0" />
                           )}
                           <span className="text-slate-200">
-                            {mainFault.title}{' '}
+                            {mainFaultCopy?.title}{' '}
                             {mainFault.measured_value ? `(${mainFault.measured_value})` : ''}
                           </span>
                         </div>

@@ -104,8 +104,17 @@ export const WorkoutPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [rows, setRows] = useState<WorkoutPlanRow[]>(session?.plan || []);
+  const [undoRows, setUndoRows] = useState<WorkoutPlanRow[] | null>(null);
   const [pasteBoxOpen, setPasteBoxOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
+
+  // Keep rows synchronized when room changes or initial session state loads
+  useEffect(() => {
+    if (session?.plan) {
+      setRows(session.plan);
+      setUndoRows(null);
+    }
+  }, [session?.room]);
 
   useEffect(() => {
     if (session?.plan && session.plan.length > 0 && rows.length === 0) {
@@ -179,8 +188,15 @@ export const WorkoutPage: React.FC = () => {
   };
 
   const deleteRow = (idx: number) => {
+    setUndoRows(rows);
     const next = rows.filter((_, i) => i !== idx);
     syncRows(next);
+  };
+
+  const handleUndo = () => {
+    if (!undoRows) return;
+    syncRows(undoRows);
+    setUndoRows(null);
   };
 
   const handleImportPasteBox = () => {
@@ -201,7 +217,7 @@ export const WorkoutPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-mono text-slate-400">
-            <span>STEP 1 OF 4 · WORKOUT PLAN</span>
+            <span>WORKOUT PLAN</span>
             {athleteName && (
               <button
                 onClick={() => navigate('/login')}
@@ -278,12 +294,33 @@ export const WorkoutPage: React.FC = () => {
         </div>
       )}
 
+      {/* Undo Banner for Accidental Row Delete */}
+      {undoRows && (
+        <div className="rounded-xl bg-[#181E29] border border-[#B8FF00]/40 px-4 py-2.5 flex items-center justify-between text-xs">
+          <span className="text-slate-200">Exercise removed from plan.</span>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleUndo}
+              className="font-bold text-[#B8FF00] hover:underline"
+            >
+              Undo
+            </button>
+            <button
+              onClick={() => setUndoRows(null)}
+              className="text-slate-400 hover:text-white"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Empty State OR Editable Workout Table */}
       {rows.length === 0 ? (
         <div className="rounded-2xl bg-[#11151C] border border-[#242D3D] p-8 sm:p-12 text-center space-y-6">
           <div className="max-w-xl mx-auto space-y-2">
             <p className="text-lg font-semibold text-white">
-              Ready to spot your session in 3 orthogonal planes
+              Ready to watch your form from every angle
             </p>
             <p className="text-sm text-slate-400">
               Press <kbd className="px-1.5 py-0.5 rounded bg-[#181E29] border border-[#242D3D] font-mono text-xs text-slate-200">Ctrl+V</kbd> anywhere on this page to paste rows straight from Google Sheets, load our Shoulder Press template, or jump right into pairing or Golden Set 1.
@@ -327,7 +364,7 @@ export const WorkoutPage: React.FC = () => {
                   <th className="py-3.5 px-3 w-24">Reps</th>
                   <th className="py-3.5 px-3 w-32">Weight</th>
                   <th className="py-3.5 px-3 w-28">Rest (s)</th>
-                  <th className="py-3.5 px-3 w-36">CV Profile</th>
+                  <th className="py-3.5 px-3 w-36">Lift Mode</th>
                   <th className="py-3.5 px-3 w-12"></th>
                 </tr>
               </thead>
@@ -339,7 +376,7 @@ export const WorkoutPage: React.FC = () => {
                         value={row.exercise}
                         onChange={(e) => handleFieldChange(idx, 'exercise', e.target.value)}
                         onBlur={commitEdits}
-                        className="w-full bg-transparent border border-transparent focus:border-[#B8FF00] rounded px-2 py-1 text-white font-medium focus:outline-none"
+                        className="w-full bg-[#090B0E] border border-[#242D3D] hover:border-slate-500 focus:border-[#B8FF00] rounded px-2.5 py-1 text-white font-medium focus:outline-none transition-colors"
                       />
                     </td>
                     <td className="p-2.5 px-3">

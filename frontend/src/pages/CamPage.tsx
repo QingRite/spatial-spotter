@@ -34,13 +34,21 @@ export const CamPage: React.FC = () => {
   const rawAngle = (params.get('angle') || 'front').trim().toLowerCase();
   const angle: CameraAngle =
     rawAngle === 'side' || rawAngle === 'top' ? rawAngle : 'front';
+  const requiresPortrait = angle === 'front';
+  const preferUltraWide = angle === 'front' || angle === 'side';
+
+  const checkMatchesRequired = useCallback(
+    () =>
+      requiresPortrait
+        ? window.innerHeight >= window.innerWidth
+        : window.innerWidth >= window.innerHeight,
+    [requiresPortrait]
+  );
 
   const [wsConnected, setWsConnected] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [camError, setCamError] = useState<string | null>(null);
-  const [isLandscape, setIsLandscape] = useState<boolean>(
-    () => window.innerWidth >= window.innerHeight
-  );
+  const [isOrientationOk, setIsOrientationOk] = useState<boolean>(checkMatchesRequired);
   const [gravityHint, setGravityHint] = useState<boolean>(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [recordingSet, setRecordingSet] = useState<number | null>(null);
@@ -49,6 +57,9 @@ export const CamPage: React.FC = () => {
     'idle' | 'uploading' | 'uploaded' | 'cancelled' | 'error'
   >('idle');
   const [uploadPct, setUploadPct] = useState<number>(0);
+  const [rearDevices, setRearDevices] = useState<MediaDeviceInfo[]>([]);
+  const [activeDeviceIdx, setActiveDeviceIdx] = useState<number>(0);
+  const [lensLabel, setLensLabel] = useState<string>('');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -59,23 +70,31 @@ export const CamPage: React.FC = () => {
   const cancelledRef = useRef<boolean>(false);
   const countdownTimerRef = useRef<number | null>(null);
   const wakeLockRef = useRef<any>(null);
+  const statusRef = useRef({ cameraOn: false, isLandscape: true, recording: false });
+  const startCountdownRef = useRef<(setNum: number, sec: number) => void>(() => {});
+  const stopOrCancelRef = useRef<(isCancelled: boolean) => void>(() => {});
 
-  const sendStatus = useCallback(
-    (overrides: Record<string, any> = {}) => {
-      const ws = wsRef.current;
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(
-        JSON.stringify({
-          type: 'STATUS',
-          camera_on: cameraOn,
-          landscape: isLandscape,
-          recording: recordingSet !== null,
-          ...overrides,
-        })
-      );
-    },
-    [cameraOn, isLandscape, recordingSet]
-  );
+  useEffect(() => {
+    statusRef.current = {
+      cameraOn,
+      isLandscape: isOrientationOk,
+      recording: recordingSet !== null,
+    };
+  }, [cameraOn, isOrientationOk, recordingSet]);
+
+  const sendStatus = useCallback((overrides: Record<string, any> = {}) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(
+      JSON.stringify({
+        type: 'STATUS',
+        camera_on: statusRef.current.cameraOn,
+        landscape: statusRef.current.isLandscape,
+        recording: statusRef.current.recording,
+        ...overrides,
+      })
+    );
+  }, []);
 
   // Screen Wake Lock
   const requestWakeLock = useCallback(async () => {
@@ -89,21 +108,27 @@ export const CamPage: React.FC = () => {
     }
   }, []);
 
-  // Landscape + Gravity Sensor Auto-Rotate Lock Detection
+  // Portrait (front/side) & Landscape (top) + Gravity Sensor Auto-Rotate Lock Detection
   useEffect(() => {
     const checkOrientation = () => {
-      const wide = window.innerWidth >= window.innerHeight;
-      setIsLandscape(wide);
+      setIsOrientationOk(checkMatchesRequired());
     };
 
     const onDeviceMotion = (e: DeviceMotionEvent) => {
       const acc = e.accelerationIncludingGravity;
       if (!acc || acc.x === null || acc.y === null) return;
-      const physicallyLandscape = Math.abs(acc.x) > Math.abs(acc.y) + 2.0;
-      const viewportPortrait = window.innerWidth < window.innerHeight;
-      setGravityHint(physicallyLandscape && viewportPortrait);
+      if (requiresPortrait) {
+        const physicallyPortrait = Math.abs(acc.y) > Math.abs(acc.x) + 2.0;
+        const viewportLandscape = window.innerWidth > window.innerHeight;
+        setGravityHint(physicallyPortrait && viewportLandscape);
+      } else {
+        const physicallyLandscape = Math.abs(acc.x) > Math.abs(acc.y) + 2.0;
+        const viewportPortrait = window.innerWidth < window.innerHeight;
+        setGravityHint(physicallyLandscape && viewportPortrait);
+      }
     };
 
+    checkOrientation();
     window.addEventListener('resize', checkOrientation);
     window.addEventListener('orientationchange', checkOrientation);
     window.addEventListener('devicemotion', onDeviceMotion);
@@ -112,12 +137,12 @@ export const CamPage: React.FC = () => {
       window.removeEventListener('orientationchange', checkOrientation);
       window.removeEventListener('devicemotion', onDeviceMotion);
     };
-  }, []);
+  }, [checkMatchesRequired, requiresPortrait]);
 
   // Push status updates whenever camera or orientation changes
   useEffect(() => {
     sendStatus();
-  }, [cameraOn, isLandscape, sendStatus]);
+  }, [cameraOn, isOrientationOk, sendStatus]);
 
   // Recording elapsed timer
   useEffect(() => {
@@ -272,7 +297,15 @@ export const CamPage: React.FC = () => {
     }
   }, []);
 
-  // Phone WebSocket lifecycle + hidden-tab reconnect
+  useEffect(() => {
+    startCountdownRef.current = handleStartCountdown;
+  }, [handleStartCountdown]);
+
+  useEffect(() => {
+    stopOrCancelRef.current = handleStopOrCancel;
+  }, [handleStopOrCancel]);
+
+  // Phone WebSocket lifecycle + hidden-tab reconnect (stable: only reconnects on room/angle change)
   useEffect(() => {
     let disposed = false;
     let retryId: number | null = null;
@@ -290,8 +323,8 @@ export const CamPage: React.FC = () => {
           JSON.stringify({
             type: 'STATUS',
             camera_on: Boolean(streamRef.current),
-            landscape: window.innerWidth >= window.innerHeight,
-            recording: false,
+            landscape: checkMatchesRequired(),
+            recording: statusRef.current.recording,
           })
         );
       };
@@ -302,11 +335,11 @@ export const CamPage: React.FC = () => {
           if (msg.type === 'PING') {
             ws.send(JSON.stringify({ type: 'PONG', ts: Date.now() / 1000 }));
           } else if (msg.type === 'START_COUNTDOWN') {
-            handleStartCountdown(Number(msg.set_number || 1), Number(msg.countdown_sec || 3));
+            startCountdownRef.current(Number(msg.set_number || 1), Number(msg.countdown_sec || 3));
           } else if (msg.type === 'STOP_RECORDING') {
-            handleStopOrCancel(false);
+            stopOrCancelRef.current(false);
           } else if (msg.type === 'SET_CANCELLED') {
-            handleStopOrCancel(true);
+            stopOrCancelRef.current(true);
           }
         } catch {
           // Ignore malformed WS message
@@ -338,28 +371,98 @@ export const CamPage: React.FC = () => {
       if (retryId) window.clearTimeout(retryId);
       wsRef.current?.close();
     };
-  }, [room, angle, handleStartCountdown, handleStopOrCancel, requestWakeLock]);
+  }, [room, angle, requestWakeLock]);
 
-  const enableCamera = async () => {
-    setCamError(null);
+  const applyUltraWideZoomIfSupported = useCallback(async (stream: MediaStream): Promise<boolean> => {
     try {
+      const track = stream.getVideoTracks()[0];
+      if (!track || typeof track.getCapabilities !== 'function') return false;
+      const caps = track.getCapabilities() as any;
+      if (caps?.zoom && typeof caps.zoom.min === 'number' && caps.zoom.min < 1.0) {
+        await track.applyConstraints({
+          advanced: [{ zoom: caps.zoom.min } as any],
+        });
+        setLensLabel(`${caps.zoom.min.toFixed(1)}× Wide`);
+        return true;
+      }
+    } catch {
+      // Fall back to device enumeration if logical zoom isn't exposed
+    }
+    return false;
+  }, []);
+
+  const openRearStream = useCallback(
+    async (deviceId?: string) => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      const videoConstraints: MediaTrackConstraints = {
+        width: { ideal: requiresPortrait ? 480 : 854 },
+        height: { ideal: requiresPortrait ? 640 : 480 },
+        frameRate: { ideal: 15, max: 30 },
+        ...(deviceId
+          ? { deviceId: { exact: deviceId } }
+          : { facingMode: { ideal: 'environment' } }),
+      };
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 854 },
-          height: { ideal: 480 },
-          frameRate: { ideal: 15, max: 30 },
-        },
+        video: videoConstraints,
       });
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {});
       }
+      return stream;
+    },
+    [requiresPortrait]
+  );
+
+  const enableCamera = async () => {
+    setCamError(null);
+    // Request iOS 13+ Safari gravity-sensor permission inside user gesture
+    try {
+      const DME = (window as any).DeviceMotionEvent;
+      if (DME && typeof DME.requestPermission === 'function') {
+        await DME.requestPermission();
+      }
+    } catch {
+      // Non-fatal if user denies motion permission
+    }
+    try {
+      let stream = await openRearStream();
+      let usedZoomWide = false;
+      if (preferUltraWide) {
+        usedZoomWide = await applyUltraWideZoomIfSupported(stream);
+      }
+
+      // Enumerate rear cameras so Pixel 7 / Android phones can pick ultrawide lens or cycle lenses
+      if (navigator.mediaDevices.enumerateDevices) {
+        const allDevs = await navigator.mediaDevices.enumerateDevices();
+        const videos = allDevs.filter((d) => d.kind === 'videoinput');
+        const rears = videos.filter((d) => !/front|user/i.test(d.label));
+        const list = rears.length > 0 ? rears : videos;
+        setRearDevices(list);
+
+        if (preferUltraWide && !usedZoomWide && list.length > 1) {
+          const uwIdx = list.findIndex((d) => /ultra|0\.5|0\.6|0\.7|wide/i.test(d.label));
+          const targetIdx = uwIdx >= 0 ? uwIdx : list.length - 1;
+          if (targetIdx >= 0 && list[targetIdx].deviceId) {
+            stream = await openRearStream(list[targetIdx].deviceId);
+            setActiveDeviceIdx(targetIdx);
+            setLensLabel(list[targetIdx].label || 'Wide');
+          }
+        } else if (!usedZoomWide && list.length > 0) {
+          const curId = stream.getVideoTracks()[0]?.getSettings()?.deviceId;
+          const idx = Math.max(0, list.findIndex((d) => d.deviceId === curId));
+          setActiveDeviceIdx(idx);
+          setLensLabel(idx === 0 ? 'Main' : `Lens ${idx + 1}`);
+        }
+      }
+
       setCameraOn(true);
       await requestWakeLock();
-      sendStatus({ camera_on: true, landscape: window.innerWidth >= window.innerHeight });
+      sendStatus({ camera_on: true, landscape: checkMatchesRequired() });
     } catch (err: any) {
       setCamError(
         err?.message ||
@@ -368,26 +471,57 @@ export const CamPage: React.FC = () => {
     }
   };
 
+  const switchRearLens = async () => {
+    if (rearDevices.length <= 1 || recordingSet !== null) return;
+    const nextIdx = (activeDeviceIdx + 1) % rearDevices.length;
+    try {
+      const stream = await openRearStream(rearDevices[nextIdx].deviceId);
+      setActiveDeviceIdx(nextIdx);
+      const zoomed = preferUltraWide ? await applyUltraWideZoomIfSupported(stream) : false;
+      if (!zoomed) {
+        setLensLabel(`Lens ${nextIdx + 1}/${rearDevices.length}`);
+      }
+    } catch {
+      // Keep current stream if switch fails
+    }
+  };
+
   return (
     <div className="fixed inset-0 bg-black text-white overflow-hidden select-none flex flex-col">
-      {/* Live Camera Preview */}
+      {/* Live Camera Preview (object-contain shows true uncropped sensor FOV) */}
       <video
         ref={videoRef}
         playsInline
         muted
         autoPlay
-        className="absolute inset-0 w-full h-full object-cover"
+        className="absolute inset-0 w-full h-full object-contain bg-black"
       />
 
-      {/* Top Overlay Bar */}
-      <div className="relative z-20 flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/85 to-transparent">
-        <div className="flex items-center gap-2.5">
+      {/* Top Overlay Bar (safe-area aware for landscape notch/Dynamic Island) */}
+      <div
+        className="relative z-20 flex items-center justify-between gap-2 pb-3 bg-gradient-to-b from-black/85 to-transparent"
+        style={{
+          paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+          paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+          paddingRight: 'max(1rem, env(safe-area-inset-right))',
+        }}
+      >
+        <div className="flex items-center gap-2.5 flex-wrap">
           <span className="px-3.5 py-1 rounded-lg bg-[#B8FF00] text-black font-mono font-black text-base uppercase tracking-wider">
             {angle}
           </span>
           <span className="px-2.5 py-1 rounded-md bg-black/70 border border-white/15 font-mono text-xs">
             ROOM {room}
           </span>
+          {cameraOn && rearDevices.length > 1 && recordingSet === null && (
+            <button
+              onClick={switchRearLens}
+              className="min-h-[40px] px-3 py-2 rounded-lg bg-black/80 border border-[#B8FF00]/60 text-[#B8FF00] font-mono text-xs font-bold active:scale-[0.98]"
+              title="Cycle rear camera lenses (e.g., Pixel 7 0.7× ultrawide vs main)"
+            >
+              {lensLabel || 'Switch Lens'} ↻
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -414,12 +548,16 @@ export const CamPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Landscape Orientation Warning Banner */}
-      {cameraOn && !isLandscape && (
+      {/* Orientation Warning Banner (Portrait for Front/Side · Landscape for Top) */}
+      {cameraOn && !isOrientationOk && (
         <div className="relative z-20 mx-4 mt-2 px-4 py-3 rounded-xl bg-amber-400 text-black font-bold text-sm flex items-center justify-center gap-2.5 shadow-lg">
-          <RotateCw className="w-5 h-5 shrink-0 animate-spin" />
+          <RotateCw className="w-5 h-5 shrink-0" />
           <span>
-            {gravityHint
+            {requiresPortrait
+              ? gravityHint
+                ? 'Phone is upright, but screen auto-rotate is locked! Unlock system Auto-Rotate.'
+                : 'Rotate phone upright into PORTRAIT mode to unlock session start.'
+              : gravityHint
               ? 'Phone is sideways, but screen auto-rotate is locked! Unlock system Auto-Rotate.'
               : 'Rotate phone sideways into LANDSCAPE mode to unlock session start.'}
           </span>
@@ -437,7 +575,11 @@ export const CamPage: React.FC = () => {
               {angle.toUpperCase()} Camera Station
             </h1>
             <p className="text-xs text-slate-400">
-              Streams 854×480 @ 15 fps on laptop trigger. Keep this tab open in landscape.
+              {requiresPortrait
+                ? 'Streams 480×640 (portrait · wide-angle lens) @ 15 fps. Keep phone upright in portrait.'
+                : preferUltraWide
+                ? 'Streams 854×480 (landscape · wide-angle lens) @ 15 fps. Keep phone sideways in landscape.'
+                : 'Streams 854×480 (landscape) @ 15 fps on laptop trigger. Keep phone sideways in landscape.'}
             </p>
             {camError && (
               <div className="p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-xs text-red-200 flex items-start gap-2 text-left">
@@ -476,6 +618,11 @@ export const CamPage: React.FC = () => {
         ) : uploadState === 'cancelled' ? (
           <div className="px-4 py-2.5 rounded-xl bg-red-950/85 border border-red-500 text-red-200 font-mono text-xs">
             Set cancelled — standing by
+          </div>
+        ) : uploadState === 'error' ? (
+          <div className="px-4 py-2.5 rounded-xl bg-red-950/90 border border-red-500 text-red-200 font-mono text-xs inline-flex items-center gap-2 backdrop-blur-md">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>Upload failed — check connection &amp; retry next set</span>
           </div>
         ) : null}
       </div>

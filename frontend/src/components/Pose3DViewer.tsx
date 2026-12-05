@@ -26,6 +26,7 @@ export const Pose3DViewer: React.FC<{
   currentTimeSec: number;
 }> = ({ cvFullUrl, currentTimeSec }) => {
   const [frames, setFrames] = useState<Skeleton3DFrame[]>([]);
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'empty' | 'error'>('loading');
   const [yawDeg, setYawDeg] = useState<number>(32);
   const [pitchDeg, setPitchDeg] = useState<number>(14);
   const draggingRef = useRef<{ active: boolean; x: number; y: number }>({
@@ -36,15 +37,37 @@ export const Pose3DViewer: React.FC<{
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    if (!cvFullUrl) return;
+    if (!cvFullUrl) {
+      setFrames([]);
+      setLoadStatus('empty');
+      return;
+    }
+    let cancelled = false;
+    setLoadStatus('loading');
     fetch(cvFullUrl)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error('Failed to load 3D pose');
+        return r.json();
+      })
       .then((data) => {
-        if (Array.isArray(data?.skeleton_3d)) {
+        if (cancelled) return;
+        if (Array.isArray(data?.skeleton_3d) && data.skeleton_3d.length > 0) {
           setFrames(data.skeleton_3d);
+          setLoadStatus('ready');
+        } else {
+          setFrames([]);
+          setLoadStatus('empty');
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          setFrames([]);
+          setLoadStatus('error');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [cvFullUrl]);
 
   useEffect(() => {
@@ -58,10 +81,18 @@ export const Pose3DViewer: React.FC<{
     ctx.fillStyle = '#090B0E';
     ctx.fillRect(0, 0, w, h);
 
-    if (frames.length === 0) {
-      ctx.fillStyle = '#64748B';
-      ctx.font = '13px JetBrains Mono, monospace';
-      ctx.fillText('Loading 3D spatial pose frames...', w / 2 - 120, h / 2);
+    if (loadStatus !== 'ready' || frames.length === 0) {
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '14px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      const msg =
+        loadStatus === 'loading'
+          ? 'Loading 3D skeleton frames...'
+          : loadStatus === 'error'
+          ? 'Could not load 3D skeleton data for this set.'
+          : '3D skeleton replay unavailable for this set.';
+      ctx.fillText(msg, w / 2, h / 2);
+      ctx.textAlign = 'start';
       return;
     }
 
@@ -136,42 +167,45 @@ export const Pose3DViewer: React.FC<{
       ctx.arc(px, py, k === '0' ? 9 : 5, 0, Math.PI * 2);
       ctx.fill();
     }
-  }, [frames, currentTimeSec, yawDeg, pitchDeg]);
+  }, [frames, loadStatus, currentTimeSec, yawDeg, pitchDeg]);
 
   return (
-    <div className="rounded-2xl bg-[#090B0E] border border-[#242D3D] p-4 space-y-3">
-      <div className="flex items-center justify-between text-xs font-mono text-slate-400">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-300">
         <span className="inline-flex items-center gap-1.5 text-[#B8FF00]">
           <Rotate3d className="w-4 h-4" />
-          <span>3D FUSED SKELETON · DRAG TO ORBIT (t={currentTimeSec.toFixed(2)}s)</span>
+          <span>3D FUSED SKELETON · DRAG TO ORBIT</span>
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
+            type="button"
             onClick={() => {
               setYawDeg(0);
               setPitchDeg(8);
             }}
-            className="px-2 py-0.5 rounded bg-[#181E29] hover:text-white"
+            className="px-2.5 py-1 rounded-lg bg-[#181E29] hover:bg-[#222B3B] text-slate-200 hover:text-white transition-colors"
           >
             Front
           </button>
           <button
+            type="button"
             onClick={() => {
               setYawDeg(90);
               setPitchDeg(8);
             }}
-            className="px-2 py-0.5 rounded bg-[#181E29] hover:text-white"
+            className="px-2.5 py-1 rounded-lg bg-[#181E29] hover:bg-[#222B3B] text-slate-200 hover:text-white transition-colors"
           >
             Side
           </button>
           <button
+            type="button"
             onClick={() => {
               setYawDeg(35);
               setPitchDeg(42);
             }}
-            className="px-2 py-0.5 rounded bg-[#181E29] hover:text-white"
+            className="px-2.5 py-1 rounded-lg bg-[#181E29] hover:bg-[#222B3B] text-slate-200 hover:text-white transition-colors"
           >
-            High-45
+            Overhead 45°
           </button>
         </div>
       </div>
@@ -180,10 +214,11 @@ export const Pose3DViewer: React.FC<{
         ref={canvasRef}
         width={760}
         height={390}
-        onMouseDown={(e) => {
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
           draggingRef.current = { active: true, x: e.clientX, y: e.clientY };
         }}
-        onMouseMove={(e) => {
+        onPointerMove={(e) => {
           if (!draggingRef.current.active) return;
           const dx = e.clientX - draggingRef.current.x;
           const dy = e.clientY - draggingRef.current.y;
@@ -191,13 +226,16 @@ export const Pose3DViewer: React.FC<{
           setYawDeg((prev) => prev + dx * 0.6);
           setPitchDeg((prev) => Math.max(-25, Math.min(75, prev + dy * 0.4)));
         }}
-        onMouseUp={() => {
+        onPointerUp={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
           draggingRef.current.active = false;
         }}
-        onMouseLeave={() => {
+        onPointerCancel={() => {
           draggingRef.current.active = false;
         }}
-        className="w-full h-[340px] rounded-xl cursor-grab active:cursor-grabbing border border-[#1A2230]"
+        className="w-full h-[360px] rounded-xl cursor-grab active:cursor-grabbing border border-[#1A2230] touch-none select-none bg-[#090B0E]"
       />
     </div>
   );
