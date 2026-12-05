@@ -1,0 +1,25 @@
+# Ignore git, secrets, local virtualenvs, node_modules, and runtime session files
+# NOTE: backend/assets/models/pose_landmarker_heavy.task and backend/assets/golden_clips/
+# ARE INTENTIONALLY RETAINED for Cloud Run deployment!
+
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+backend/static/sessions/
+static/sessions/
+
+.DS_Store
+Thumbs.db

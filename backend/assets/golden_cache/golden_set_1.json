@@ -1,0 +1,260 @@
+{
+  "set_number": 1,
+  "detected_lift": "ohp",
+  "detected_equipment": "Seated Dumbbells / Barbell Overhead Press",
+  "rep_count": 5,
+  "target_reps": 6,
+  "overall_score": 61,
+  "summary_text": "Strong opening two reps from the shoulder rack, but as fatigue built on Reps 4\u20135 your lower back hyperextended >22\u00b0 (SIDE view), elbows flared into an 85\u00b0 T-plane (TOP view), and Rep 5 hit a 35%+ speed drop with lateral wobble.",
+  "vs_previous_set": null,
+  "findings": [
+    {
+      "id": "forearm_vertical_deg_rep_5",
+      "title": "Forearm Vertical Stack",
+      "severity": "red",
+      "timestamp_sec": 9.93,
+      "rep_number": 5,
+      "planes_involved": [
+        "front",
+        "side"
+      ],
+      "metric_key": "forearm_vertical_deg",
+      "measured_value": "19.1\u00b0",
+      "rule_threshold": "\u2264 10\u00b0 green \u00b7 > 18\u00b0 red",
+      "explanation": "Form breakdown on Rep 5 (FRONT + SIDE view): forearm vertical stack hit 19.1\u00b0, exceeding safe threshold (\u2264 10\u00b0 green \u00b7 > 18\u00b0 red).",
+      "fix_cue": "Stack your elbows directly beneath your wrists before driving up."
+    },
+    {
+      "id": "scapular_plane_flare_deg_rep_5",
+      "title": "Scapular Plane Elbow Path",
+      "severity": "red",
+      "timestamp_sec": 9.93,
+      "rep_number": 5,
+      "planes_involved": [
+        "top"
+      ],
+      "metric_key": "scapular_plane_flare_deg",
+      "measured_value": "86.0\u00b0",
+      "rule_threshold": "\u2264 68\u00b0 green \u00b7 > 80\u00b0 red",
+      "explanation": "Form breakdown on Rep 5 (TOP view): scapular plane elbow path hit 86.0\u00b0, exceeding safe threshold (\u2264 68\u00b0 green \u00b7 > 80\u00b0 red).",
+      "fix_cue": "Bring elbows ~30\u00b0 forward into the scapular plane instead of flaring straight sideways."
+    },
+    {
+      "id": "trunk_lean_deg_rep_5",
+      "title": "Backward Trunk Lean (Lumbar Arch)",
+      "severity": "red",
+      "timestamp_sec": 11.2,
+      "rep_number": 5,
+      "planes_involved": [
+        "side"
+      ],
+      "metric_key": "trunk_lean_deg",
+      "measured_value": "24.5\u00b0",
+      "rule_threshold": "\u2264 10\u00b0 green \u00b7 > 18\u00b0 red",
+      "explanation": "Form breakdown on Rep 5 (SIDE view): backward trunk lean (lumbar arch) hit 24.5\u00b0, exceeding safe threshold (\u2264 10\u00b0 green \u00b7 > 18\u00b0 red).",
+      "fix_cue": "Brace abs hard and keep your ribs pinned down against the pad."
+    },
+    {
+      "id": "lr_top_asymmetry_pct_rep_5",
+      "title": "L/R Overhead Lockout Asymmetry",
+      "severity": "red",
+      "timestamp_sec": 11.2,
+      "rep_number": 5,
+      "planes_involved": [
+        "front",
+        "top"
+      ],
+      "metric_key": "lr_top_asymmetry_pct",
+      "measured_value": "15.5%",
+      "rule_threshold": "\u2264 6% green \u00b7 > 12% red",
+      "explanation": "Form breakdown on Rep 5 (FRONT + TOP view): l/r overhead lockout asymmetry hit 15.5%, exceeding safe threshold (\u2264 6% green \u00b7 > 12% red).",
+      "fix_cue": "Match drive speed on both arms so left and right lock out at equal height."
+    },
+    {
+      "id": "elbow_lockout_deg_rep_5",
+      "title": "Overhead Elbow Lockout",
+      "severity": "red",
+      "timestamp_sec": 11.33,
+      "rep_number": 5,
+      "planes_involved": [
+        "front",
+        "side"
+      ],
+      "metric_key": "elbow_lockout_deg",
+      "measured_value": "139.3\u00b0",
+      "rule_threshold": "\u2265 165\u00b0 green \u00b7 < 152\u00b0 red",
+      "explanation": "Form breakdown on Rep 5 (FRONT + SIDE view): overhead elbow lockout hit 139.3\u00b0, exceeding safe threshold (\u2265 165\u00b0 green \u00b7 < 152\u00b0 red).",
+      "fix_cue": "Finish each press all the way to full elbow extension overhead."
+    },
+    {
+      "id": "weight_tilt_deg_rep_5",
+      "title": "Wrist / Weight Line Tilt",
+      "severity": "amber",
+      "timestamp_sec": 11.2,
+      "rep_number": 5,
+      "planes_involved": [
+        "front",
+        "top"
+      ],
+      "metric_key": "weight_tilt_deg",
+      "measured_value": "5.1\u00b0",
+      "rule_threshold": "\u2264 5\u00b0 green \u00b7 > 10\u00b0 red",
+      "explanation": "Moderate drift on Rep 5 (FRONT + TOP view): wrist / weight line tilt reached 5.1\u00b0 (\u2264 5\u00b0 green \u00b7 > 10\u00b0 red).",
+      "fix_cue": "Keep both hands rising on a level horizontal line."
+    }
+  ],
+  "safety": {
+    "failure_risk": true,
+    "fatigue_detected": true,
+    "max_velocity_loss_pct": 47.6,
+    "max_wobble_spike_pct": 268.7,
+    "summary": "Spotter alert on Rep 5: concentric speed dropped 47.6% (>20%) with 268.7% lateral wobble spike (>50%). Rack weight or drop load next set.",
+    "reps": [
+      {
+        "rep_number": 1,
+        "start_sec": 0.6,
+        "peak_sec": 1.27,
+        "end_sec": 2.33,
+        "duration_sec": 1.73,
+        "concentric_velocity": 1.369,
+        "velocity_loss_pct": 0.0,
+        "wobble_spike_pct": 0.0,
+        "danger_flag": false,
+        "rep_score": 92,
+        "fault_tags": [
+          "Overhead Elbow Lockout (mild)"
+        ]
+      },
+      {
+        "rep_number": 2,
+        "start_sec": 2.73,
+        "peak_sec": 3.47,
+        "end_sec": 4.53,
+        "duration_sec": 1.8,
+        "concentric_velocity": 1.275,
+        "velocity_loss_pct": 6.9,
+        "wobble_spike_pct": 0.0,
+        "danger_flag": false,
+        "rep_score": 92,
+        "fault_tags": [
+          "Overhead Elbow Lockout (mild)"
+        ]
+      },
+      {
+        "rep_number": 3,
+        "start_sec": 4.93,
+        "peak_sec": 5.73,
+        "end_sec": 6.87,
+        "duration_sec": 1.93,
+        "concentric_velocity": 1.173,
+        "velocity_loss_pct": 14.3,
+        "wobble_spike_pct": 0.0,
+        "danger_flag": false,
+        "rep_score": 50,
+        "fault_tags": [
+          "Backward Trunk Lean (Lumbar Arch) (mild)",
+          "Forearm Vertical Stack (mild)",
+          "Overhead Elbow Lockout",
+          "L/R Overhead Lockout Asymmetry (mild)",
+          "Scapular Plane Elbow Path (mild)"
+        ]
+      },
+      {
+        "rep_number": 4,
+        "start_sec": 7.33,
+        "peak_sec": 8.27,
+        "end_sec": 9.47,
+        "duration_sec": 2.13,
+        "concentric_velocity": 0.979,
+        "velocity_loss_pct": 28.5,
+        "wobble_spike_pct": 47.2,
+        "danger_flag": false,
+        "rep_score": 35,
+        "fault_tags": [
+          "Backward Trunk Lean (Lumbar Arch)",
+          "Forearm Vertical Stack (mild)",
+          "Overhead Elbow Lockout",
+          "L/R Overhead Lockout Asymmetry",
+          "Scapular Plane Elbow Path"
+        ]
+      },
+      {
+        "rep_number": 5,
+        "start_sec": 9.93,
+        "peak_sec": 11.2,
+        "end_sec": 12.33,
+        "duration_sec": 2.4,
+        "concentric_velocity": 0.717,
+        "velocity_loss_pct": 47.6,
+        "wobble_spike_pct": 268.7,
+        "danger_flag": true,
+        "rep_score": 35,
+        "fault_tags": [
+          "Backward Trunk Lean (Lumbar Arch)",
+          "Forearm Vertical Stack",
+          "Overhead Elbow Lockout",
+          "L/R Overhead Lockout Asymmetry",
+          "Wrist / Weight Line Tilt (mild)",
+          "Scapular Plane Elbow Path",
+          "Fatigue + Wobble Risk"
+        ]
+      }
+    ]
+  },
+  "next_set_watch_cue": {
+    "headline": "Fatigue\u2014rack safe",
+    "cue_text": "Speed dropped with high wobble; rest full 2m or reduce weight.",
+    "priority": "critical"
+  },
+  "proof_comparison": {
+    "single_phone_score_estimate": 85,
+    "three_phone_score": 61,
+    "single_phone_caught": [
+      "Forearm Vertical Stack (19.1\u00b0 \u00b7 Rep 5)",
+      "L/R Overhead Lockout Asymmetry (15.5% \u00b7 Rep 5)",
+      "Overhead Elbow Lockout (139.3\u00b0 \u00b7 Rep 5)",
+      "Wrist / Weight Line Tilt (5.1\u00b0 \u00b7 Rep 5)"
+    ],
+    "three_phones_caught": [
+      "Forearm Vertical Stack (19.1\u00b0 \u00b7 Rep 5)",
+      "Scapular Plane Elbow Path (86.0\u00b0 \u00b7 Rep 5)",
+      "Backward Trunk Lean (Lumbar Arch) (24.5\u00b0 \u00b7 Rep 5)",
+      "L/R Overhead Lockout Asymmetry (15.5% \u00b7 Rep 5)",
+      "Overhead Elbow Lockout (139.3\u00b0 \u00b7 Rep 5)",
+      "Wrist / Weight Line Tilt (5.1\u00b0 \u00b7 Rep 5)"
+    ],
+    "missed_by_single_phone": [
+      {
+        "title": "Scapular Plane Elbow Path",
+        "caught_by_plane": "top",
+        "timestamp_sec": 9.93,
+        "measured_value": "86.0\u00b0",
+        "why_front_missed": "Front camera projects horizontal shoulder angle flat and misses 90\u00b0 coronal T-flare."
+      },
+      {
+        "title": "Backward Trunk Lean (Lumbar Arch)",
+        "caught_by_plane": "side",
+        "timestamp_sec": 11.2,
+        "measured_value": "24.5\u00b0",
+        "why_front_missed": "Front camera looks straight down the Z-axis and misses sagittal lumbar hyperextension."
+      }
+    ]
+  },
+  "dos": [
+    "Brace abs and glutes; keep ribs stacked down over pelvis throughout every rep.",
+    "Start each rep cleanly from shoulder level and press smoothly to full overhead lockout.",
+    "Keep forearms stacked vertically directly underneath wrists from the bottom drive.",
+    "Press with elbows ~30\u00b0\u201345\u00b0 forward in the scapular plane rather than flared 90\u00b0 sideways.",
+    "Drive left and right arms evenly so both weights lock out level at the top."
+  ],
+  "donts": [
+    "Don't arch your lower back or lean your torso >15\u00b0 backward to turn OHP into an incline press.",
+    "Don't let wrists cave inward or flare wide outside elbows (unstacked forearms).",
+    "Don't cut reps short before overhead elbow lockout (<155\u00b0).",
+    "Don't flare elbows straight out into a 90\u00b0 T-pose at shoulder height (impingement risk).",
+    "Don't twist or hike one shoulder to grind out fatigued reps when bar speed drops."
+  ],
+  "analysis_source": "golden_cache",
+  "model_used": "golden-cached-multimodal",
+  "watch_delivery": null
+}
