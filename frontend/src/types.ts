@@ -113,6 +113,8 @@ export interface FormAnalysis {
   overall_score: number;
   summary_text: string;
   vs_previous_set?: string | null;
+  cv_tracking_confidence?: 'high' | 'medium' | 'low';
+  cv_vetting_notes?: string | null;
   findings: FaultFinding[];
   safety: SafetyReport;
   next_set_watch_cue: WatchCue;

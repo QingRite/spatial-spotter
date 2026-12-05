@@ -3,10 +3,13 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import time
 from pathlib import Path
 from typing import Any, Callable, Optional
+
+logger = logging.getLogger(__name__)
 
 from form_rules import ExerciseProfile, get_profile
 from schemas import (
@@ -28,8 +31,8 @@ BACKEND_DIR = Path(__file__).resolve().parent
 
 
 def get_configured_models() -> tuple[str, list[str]]:
-    primary = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-    raw_fb = os.getenv("GEMINI_FALLBACK_MODELS", "gemini-2.5-pro,gemini-2.0-flash")
+    primary = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+    raw_fb = os.getenv("GEMINI_FALLBACK_MODELS", "gemini-4-hydrogen,gemini-3.5-flash-lite")
     fallbacks = [m.strip() for m in raw_fb.split(",") if m.strip() and m.strip() != primary]
     return primary, fallbacks
 
@@ -46,23 +49,33 @@ def build_system_instruction(profile: ExerciseProfile) -> str:
     dos_block = "\n".join(f"  - DO: {d}" for d in profile.dos)
     donts_block = "\n".join(f"  - DON'T: {d}" for d in profile.donts)
     rules_block = "\n".join(
-        f"  - {r.title} ({r.key}, planes={list(r.planes)}): {r.threshold_label()} | Cue: {r.fix_cue}"
+        f"  - #{r.fault_number or '?'} {r.title} ({r.key} | planes={list(r.planes)}): "
+        f"CV hint threshold [{r.threshold_label()}] | Visual cues: {r.visual_cues or 'Inspect directly across planes.'} | Cue: {r.fix_cue}"
         for r in profile.rules
     )
     return (
-        "You are Spatial Spotter, an authoritative, concise multi-camera biomechanics strength coach.\n"
-        "You receive a synchronized 3 fps 2x2 video grid (FRONT master clock top-left, SIDE top-right, "
-        "TOP/HIGH-45 bottom-left, live CV telemetry HUD bottom-right with burned-in t= timestamps) "
-        "alongside exact deterministic Computer Vision telemetry.\n\n"
-        "STRICT GROUNDING RULES:\n"
-        "1. NEVER invent or alter rep counts, timestamps, angles, or velocity-loss percentages. "
-        "Cite exact timestamps (timestamp_sec) on the master clock and accurate camera planes ('front', 'side', 'top').\n"
-        "2. Ground every finding in the exercise form rules and do's/don'ts below.\n"
-        "3. Keep next_set_watch_cue ultra-concise for a Pixel Watch screen: headline <= 4 words, cue_text <= 12 words.\n\n"
+        "You are Spatial Spotter, the PRIMARY multimodal biomechanics judge and strength coach.\n"
+        "You receive a synchronized 3 fps 2x2 video grid (FRONT / 45° High top-left, SIDE top-right, "
+        "TOP / High-45 bottom-left, live CV HUD bottom-right with burned-in t= timestamps) "
+        "alongside complementary MediaPipe CV telemetry.\n\n"
+        "ROLE HIERARCHY — GEMINI IS PRIMARY, CV IS COMPLEMENTARY:\n"
+        "1. FINAL FORM VERDICT: Your direct visual inspection of the lifter's real body, dumbbells/bar, "
+        "bench pad, and movement across FRONT, SIDE, and TOP cameras is the PRIMARY source of truth for "
+        "form faults, severities ('green'/'amber'/'red'), and overall_score.\n"
+        "2. FACT-CHECK & VET THE PLOTTED CV SKELETON LINES: Look closely at the colored skeleton joint lines "
+        "drawn over the lifter in the video AND the CV `tracking_quality` / `occluded_joints` metadata:\n"
+        "   - Check whether the plotted shoulder, elbow, wrist, hip, and knee lines actually sit on the lifter's real anatomy.\n"
+        "   - If CV flagged a fault ONLY because a joint drifted onto a dumbbell, bench upright, shadow, or an occluded far-side limb, "
+        "DISMISS/OMIT that false-positive fault from `findings` and explain what you overruled in `cv_vetting_notes`.\n"
+        "   - If the plotted CV skeleton cleanly tracks the real limbs, verify and adopt CV's precise degree/percentage measurements as supporting evidence.\n"
+        "   - ALWAYS catch visually obvious faults CV missed (e.g. bench daylight gap #1, wrists bent back #15, dumbbell clash #13, head craning #10, trap shrugging #11) "
+        "citing the exact burned-in `t=` timestamp and camera planes.\n"
+        "3. Populate `cv_tracking_confidence` ('high', 'medium', or 'low') and a crisp 1-2 sentence `cv_vetting_notes` summarizing your audit of the CV joint lines.\n"
+        "4. Keep `next_set_watch_cue` ultra-concise for a Pixel Watch screen: headline <= 4 words, cue_text <= 12 words.\n\n"
         f"ACTIVE EXERCISE PROFILE: {profile.display_name}\n"
         f"DO'S:\n{dos_block}\n"
         f"DON'TS:\n{donts_block}\n"
-        f"METRIC THRESHOLDS:\n{rules_block}\n"
+        f"15-FAULT VISUAL RUBRIC & COMPLEMENTARY CV HINTS:\n{rules_block}\n"
     )
 
 
@@ -89,22 +102,22 @@ def _build_user_prompt(
     compact_tel = {
         "set_number": telemetry.get("set_number"),
         "detected_lift": telemetry.get("detected_lift"),
-        "rep_count": telemetry.get("rep_count"),
+        "cv_rep_count": telemetry.get("rep_count"),
         "duration_sec": telemetry.get("duration_sec"),
-        "overall_score_cv": telemetry.get("overall_score"),
+        "cv_preliminary_score": telemetry.get("overall_score"),
         "sync": telemetry.get("sync"),
+        "tracking_quality": telemetry.get("tracking_quality"),
         "reps": telemetry.get("reps"),
-        "cv_findings": telemetry.get("findings"),
+        "cv_candidate_findings_to_vet": telemetry.get("findings"),
         "safety": telemetry.get("safety"),
     }
     return (
         f"WORKOUT PLAN TARGET: {plan_str}\n"
         f"PRIOR SET SUMMARY: {prior_str}\n"
-        f"AUTHORITATIVE CV TELEMETRY JSON:\n{json.dumps(compact_tel, ensure_ascii=False)}\n\n"
-        "Inspect the 2x2 synchronized video grid alongside the CV telemetry above. "
-        "Confirm visible mechanics across FRONT, SIDE, and TOP cameras, explain the primary faults "
-        "(and any clean strengths), compare Set N vs Set N-1 if a prior set exists, "
-        "and output strict JSON matching the schema."
+        f"COMPLEMENTARY CV TELEMETRY & CANDIDATE FAULTS (FACT-CHECK AGAINST VIDEO):\n{json.dumps(compact_tel, ensure_ascii=False)}\n\n"
+        "Step 1: Watch the synchronized 2x2 video grid and inspect the plotted CV joint lines against the lifter's actual limbs across FRONT, SIDE, and TOP views.\n"
+        "Step 2: Vet each CV candidate finding—keep and cite exact metrics where skeleton lines align cleanly, reject any false positives caused by occlusion or tracking drift, and add any visual faults CV missed (especially bench gap, wrists bent back, dumbbell clash, neck/trap posture).\n"
+        "Step 3: Compare Set N vs Set N-1 if a prior set exists, explain your skeleton audit in `cv_vetting_notes`, and output strict JSON matching the schema."
     )
 
 
@@ -164,6 +177,19 @@ def build_cv_only_analysis(
         sign = f"+{diff}" if diff >= 0 else str(diff)
         vs_prev = f"Set {set_number} vs Set {prev_n}: {score}/100 ({sign} pts vs Set {prev_n})."
 
+    tq = telemetry.get("tracking_quality") or {}
+    occluded_all = [
+        f"{ang}:{','.join(meta.get('occluded_joints', []))}"
+        for ang, meta in tq.items()
+        if meta.get("occluded_joints")
+    ]
+    cv_conf = "medium" if occluded_all else "high"
+    vetting_note = (
+        f"Offline CV-only fallback (Gemini visual vetting unavailable). Occluded joints noted: {'; '.join(occluded_all)}."
+        if occluded_all
+        else "Offline CV-only fallback (Gemini visual vetting unavailable); skeleton visibility was clean across views."
+    )
+
     raw_analysis = FormAnalysis(
         set_number=set_number,
         detected_lift=lift_key,  # type: ignore[arg-type]
@@ -173,6 +199,8 @@ def build_cv_only_analysis(
         overall_score=score,
         summary_text=summary,
         vs_previous_set=vs_prev,
+        cv_tracking_confidence=cv_conf,  # type: ignore[arg-type]
+        cv_vetting_notes=vetting_note,
         findings=findings,
         safety=safety,
         next_set_watch_cue=watch_cue,
@@ -280,7 +308,11 @@ async def _call_gemini_interaction_once(
             set_number=int(telemetry.get("set_number", 1)),
             detected_lift=draft.detected_lift,
             detected_equipment=draft.detected_equipment,
-            rep_count=int(telemetry.get("rep_count", 0)),
+            rep_count=(
+                draft.rep_count
+                if draft.rep_count is not None
+                else int(telemetry.get("rep_count", 0))
+            ),
             target_reps=(
                 int(plan_target["reps"])
                 if plan_target and str(plan_target.get("reps", "")).isdigit()
@@ -289,6 +321,8 @@ async def _call_gemini_interaction_once(
             overall_score=draft.overall_score,
             summary_text=draft.summary_text,
             vs_previous_set=draft.vs_previous_set or telemetry.get("vs_previous_set"),
+            cv_tracking_confidence=draft.cv_tracking_confidence,
+            cv_vetting_notes=draft.cv_vetting_notes,
             findings=draft.findings,
             safety=cv_safety,
             next_set_watch_cue=draft.next_set_watch_cue,
@@ -329,10 +363,11 @@ async def run_grounded_gemini_analysis(
     elif telemetry.get("target_reps") is not None:
         target_reps = int(telemetry["target_reps"])
 
+    last_gemini_err: Optional[str] = None
     if api_key and grid_video_path.exists():
         # Tier 1: Primary model (60s)
         if progress_cb:
-            progress_cb(f"Running multimodal coaching on {primary_model} (3 fps 2x2 grid)...")
+            progress_cb(f"Running Gemini primary visual audit on {primary_model} (3 fps 2x2 grid)...")
         try:
             res, new_ix_id = await _call_gemini_interaction_once(
                 api_key=api_key,
@@ -346,6 +381,8 @@ async def run_grounded_gemini_analysis(
             )
             return res.model_copy(update={"analysis_source": "gemini_primary"}), new_ix_id
         except Exception as exc:
+            last_gemini_err = f"{primary_model}: {type(exc).__name__}: {str(exc)[:180]}"
+            logger.warning("[gemini_engine] Tier 1 primary failed: %s", last_gemini_err)
             if progress_cb:
                 progress_cb(f"Primary model {primary_model} unavailable ({type(exc).__name__}); trying fallbacks...")
 
@@ -365,7 +402,9 @@ async def run_grounded_gemini_analysis(
                     timeout_sec=35.0,
                 )
                 return res.model_copy(update={"analysis_source": "gemini_fallback"}), new_ix_id
-            except Exception:
+            except Exception as exc:
+                last_gemini_err = f"{fb_model}: {type(exc).__name__}: {str(exc)[:180]}"
+                logger.warning("[gemini_engine] Tier 2 fallback failed: %s", last_gemini_err)
                 continue
 
     # Tier 3: Golden-set cached response
@@ -392,6 +431,12 @@ async def run_grounded_gemini_analysis(
         target_reps=target_reps,
         prior_set=prior_set,
     )
+    if last_gemini_err:
+        cv_report = cv_report.model_copy(
+            update={
+                "cv_vetting_notes": f"{cv_report.cv_vetting_notes or ''} (Last Gemini error: {last_gemini_err})".strip()
+            }
+        )
     return cv_report, previous_interaction_id
 
 

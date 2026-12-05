@@ -379,6 +379,7 @@ async def upload_camera_clip(
 
     # Auto-trigger pipeline once all expected angles have uploaded!
     if room.expected_angles.issubset(uploaded_angles) and set_number not in room.active_jobs:
+        room.active_jobs.add(set_number)
         asyncio.create_task(_execute_analysis_job(room, set_number=set_number))
 
     return {
@@ -401,6 +402,7 @@ async def trigger_manual_analyze(
     if not clips:
         raise HTTPException(status_code=400, detail=f"No uploaded clips found for set {target_set}.")
     if target_set not in room.active_jobs:
+        room.active_jobs.add(target_set)
         asyncio.create_task(_execute_analysis_job(room, set_number=target_set))
     return {"ok": True, "set_number": target_set}
 

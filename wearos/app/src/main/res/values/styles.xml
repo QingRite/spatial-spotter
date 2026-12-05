@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SpatialSpotterWear" parent="android:Theme.DeviceDefault">
+        <item name="android:windowBackground">@drawable/bg_dark_launch</item>
+        <item name="android:colorBackground">#090B0E</item>
+    </style>
+</resources>

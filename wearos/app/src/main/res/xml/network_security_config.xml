@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+        Allow cleartext ws:// connections for local LAN / Wear OS emulator testing
+        (e.g., ws://10.0.2.2:8080 or ws://192.168.x.x:8080) while production Cloud Run
+        endpoints use TLS wss://.
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

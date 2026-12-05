@@ -875,6 +875,28 @@ export const ResultPage: React.FC = () => {
                   </div>
                 )}
 
+                {analysis.cv_vetting_notes && (
+                  <div className="p-3 rounded-xl bg-[#090B0E] border border-[#242D3D] text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono uppercase text-[10px] text-slate-400">
+                        Gemini Visual Audit of CV Skeleton
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded font-mono text-[10px] uppercase font-bold ${
+                          analysis.cv_tracking_confidence === 'high'
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : analysis.cv_tracking_confidence === 'medium'
+                            ? 'bg-amber-500/15 text-amber-300'
+                            : 'bg-red-500/15 text-red-300'
+                        }`}
+                      >
+                        CV Tracking: {analysis.cv_tracking_confidence || 'high'}
+                      </span>
+                    </div>
+                    <p className="text-slate-300 leading-relaxed">{analysis.cv_vetting_notes}</p>
+                  </div>
+                )}
+
                 {/* Collapsible Exercise Do's & Don'ts Reference */}
                 {(analysis.dos.length > 0 || analysis.donts.length > 0) && (
                   <div className="pt-1 border-t border-[#242D3D]">

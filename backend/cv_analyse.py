@@ -4,6 +4,7 @@ import math
 from typing import Any, Optional
 
 import numpy as np
+from scipy.ndimage import median_filter
 from scipy.signal import savgol_filter
 
 from form_rules import ExerciseProfile, FORM_RULES, MetricRule, get_profile
@@ -29,7 +30,64 @@ def _angle_3pt_deg(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
     return np.degrees(np.arccos(cos_ang))
 
 
-def _interp_and_smooth(arr: np.ndarray, valid: np.ndarray, smooth_win: int = 5) -> np.ndarray:
+_TWIN_LANDMARK: dict[int, int] = {
+    7: 8,
+    8: 7,
+    11: 12,
+    12: 11,
+    13: 14,
+    14: 13,
+    15: 16,
+    16: 15,
+    23: 24,
+    24: 23,
+    25: 26,
+    26: 25,
+    27: 28,
+    28: 27,
+}
+
+_KEY_JOINT_LABELS: dict[int, str] = {
+    11: "left_shoulder",
+    12: "right_shoulder",
+    13: "left_elbow",
+    14: "right_elbow",
+    15: "left_wrist",
+    16: "right_wrist",
+    23: "left_hip",
+    24: "right_hip",
+    25: "left_knee",
+    26: "right_knee",
+}
+
+
+def _vis_weighted_mid(
+    l_pts: np.ndarray,
+    r_pts: np.ndarray,
+    vis_l: np.ndarray,
+    vis_r: np.ndarray,
+    min_vis: float = 0.25,
+) -> np.ndarray:
+    """
+    Visibility-weighted midpoint of paired L/R landmarks.
+    On side profiles where the far-side limb is occluded (vis < 0.25), automatically
+    locks onto the visible near-side limb instead of averaging with an occluded prediction.
+    """
+    wl = np.where(vis_l >= min_vis, vis_l, 0.0)
+    wr = np.where(vis_r >= min_vis, vis_r, 0.0)
+    w_sum = wl + wr
+    both_low = w_sum <= 1e-6
+    wl = np.where(both_low, 0.5, wl / np.where(both_low, 1.0, w_sum))
+    wr = np.where(both_low, 0.5, wr / np.where(both_low, 1.0, w_sum))
+    return l_pts * wl[:, None] + r_pts * wr[:, None]
+
+
+def _interp_and_smooth(
+    arr: np.ndarray,
+    valid: np.ndarray,
+    smooth_win: int = 5,
+    fallback_val: float = 0.5,
+) -> np.ndarray:
     n = len(arr)
     if n == 0:
         return arr
@@ -38,7 +96,7 @@ def _interp_and_smooth(arr: np.ndarray, valid: np.ndarray, smooth_win: int = 5) 
     if np.any(valid):
         out[~valid] = np.interp(idx[~valid], idx[valid], out[valid])
     else:
-        out[:] = 0.0
+        out[:] = fallback_val
     if n >= smooth_win and smooth_win >= 3:
         win = smooth_win if smooth_win % 2 == 1 else smooth_win + 1
         if n >= win:
@@ -73,12 +131,36 @@ def extract_view_kinematics(detection: dict[str, Any]) -> dict[str, Any]:
                 wcoords[lm_i, f_i, 1] = float(lm.get("wy", 0.0))
                 wcoords[lm_i, f_i, 2] = float(lm.get("wz", 0.0))
 
-    for lm_i in range(33):
-        valid = detected_mask & (vis[lm_i] >= 0.25)
-        for c_i in range(3):
-            coords[lm_i, :, c_i] = _interp_and_smooth(coords[lm_i, :, c_i], valid, smooth_win=5)
-            wcoords[lm_i, :, c_i] = _interp_and_smooth(wcoords[lm_i, :, c_i], valid, smooth_win=5)
+    raw_coords = coords.copy()
+    raw_wcoords = wcoords.copy()
+    valid_masks = [detected_mask & (vis[lm_i] >= 0.25) for lm_i in range(33)]
 
+    for lm_i in range(33):
+        valid = valid_masks[lm_i]
+        if np.any(valid):
+            for c_i in range(3):
+                coords[lm_i, :, c_i] = _interp_and_smooth(raw_coords[lm_i, :, c_i], valid, smooth_win=5, fallback_val=0.5 if c_i < 2 else 0.0)
+                wcoords[lm_i, :, c_i] = _interp_and_smooth(raw_wcoords[lm_i, :, c_i], valid, smooth_win=5, fallback_val=0.0)
+        else:
+            # Never snap occluded limbs to (0, 0)! Fall back to visible contralateral twin
+            # (common on 90° side views) or raw MediaPipe predictions.
+            twin_i = _TWIN_LANDMARK.get(lm_i)
+            if twin_i is not None and np.any(valid_masks[twin_i]):
+                for c_i in range(3):
+                    coords[lm_i, :, c_i] = _interp_and_smooth(raw_coords[twin_i, :, c_i], valid_masks[twin_i], smooth_win=5, fallback_val=0.5 if c_i < 2 else 0.0)
+                    wcoords[lm_i, :, c_i] = _interp_and_smooth(raw_wcoords[twin_i, :, c_i], valid_masks[twin_i], smooth_win=5, fallback_val=0.0)
+            elif np.any(detected_mask):
+                for c_i in range(3):
+                    coords[lm_i, :, c_i] = _interp_and_smooth(raw_coords[lm_i, :, c_i], detected_mask, smooth_win=5, fallback_val=0.5 if c_i < 2 else 0.0)
+                    wcoords[lm_i, :, c_i] = _interp_and_smooth(raw_wcoords[lm_i, :, c_i], detected_mask, smooth_win=5, fallback_val=0.0)
+            else:
+                coords[lm_i, :, 0] = 0.5
+                coords[lm_i, :, 1] = 0.5
+                coords[lm_i, :, 2] = 0.0
+                wcoords[lm_i, :, :] = 0.0
+
+    nose = coords[0, :, :2]
+    ear_l, ear_r = coords[7, :, :2], coords[8, :, :2]
     sh_l, sh_r = coords[11, :, :2], coords[12, :, :2]
     el_l, el_r = coords[13, :, :2], coords[14, :, :2]
     wr_l, wr_r = coords[15, :, :2], coords[16, :, :2]
@@ -86,12 +168,24 @@ def extract_view_kinematics(detection: dict[str, Any]) -> dict[str, Any]:
     kn_l, kn_r = coords[25, :, :2], coords[26, :, :2]
     an_l, an_r = coords[27, :, :2], coords[28, :, :2]
 
-    sh_mid = 0.5 * (sh_l + sh_r)
-    el_mid = 0.5 * (el_l + el_r)
-    wr_mid = 0.5 * (wr_l + wr_r)
-    hip_mid = 0.5 * (hip_l + hip_r)
-    kn_mid = 0.5 * (kn_l + kn_r)
-    an_mid = 0.5 * (an_l + an_r)
+    ear_vis_ok = float(np.mean(np.maximum(vis[7], vis[8]))) > 0.30
+    ear_mid = _vis_weighted_mid(ear_l, ear_r, vis[7], vis[8]) if ear_vis_ok else nose
+    sh_mid = _vis_weighted_mid(sh_l, sh_r, vis[11], vis[12])
+    el_mid = _vis_weighted_mid(el_l, el_r, vis[13], vis[14])
+    wr_mid = _vis_weighted_mid(wr_l, wr_r, vis[15], vis[16])
+    hip_mid = _vis_weighted_mid(hip_l, hip_r, vis[23], vis[24])
+    kn_mid = _vis_weighted_mid(kn_l, kn_r, vis[25], vis[26])
+    an_mid = _vis_weighted_mid(an_l, an_r, vis[27], vis[28])
+
+    occluded_joints = [
+        label
+        for j_idx, label in _KEY_JOINT_LABELS.items()
+        if float(np.median(vis[j_idx])) < 0.30
+    ]
+    mean_upper_vis = round(
+        float(np.mean([np.mean(vis[j]) for j in (11, 12, 13, 14, 15, 16, 23, 24)])),
+        3,
+    )
 
     torso_vec = sh_mid - hip_mid
     torso_len_series = np.linalg.norm(torso_vec, axis=-1)
@@ -119,21 +213,33 @@ def extract_view_kinematics(detection: dict[str, Any]) -> dict[str, Any]:
     trunk_dy = np.maximum(1e-4, hip_mid[:, 1] - sh_mid[:, 1])
     trunk_lean_deg = np.degrees(np.arctan2(trunk_dx, trunk_dy))
 
-    # 2) Forearm vertical stack (wrist relative to elbow vs straight up)
-    fa_l_deg = np.degrees(
-        np.arctan2(np.abs(wr_l[:, 0] - el_l[:, 0]), np.maximum(1e-4, el_l[:, 1] - wr_l[:, 1]))
+    # 2) Forearm vertical stack split into #3 Inward (A-frame) vs #4 Outward (V/Y-flare)
+    mid_x = sh_mid[:, 0]
+    sign_l = np.where(mid_x >= el_l[:, 0], 1.0, -1.0)
+    sign_r = np.where(mid_x >= el_r[:, 0], 1.0, -1.0)
+    inward_dx_l = (wr_l[:, 0] - el_l[:, 0]) * sign_l
+    inward_dx_r = (wr_r[:, 0] - el_r[:, 0]) * sign_r
+    dy_l = np.maximum(1e-4, el_l[:, 1] - wr_l[:, 1])
+    dy_r = np.maximum(1e-4, el_r[:, 1] - wr_r[:, 1])
+
+    forearm_inward_deg = 0.5 * (
+        np.degrees(np.arctan2(np.maximum(0.0, inward_dx_l), dy_l))
+        + np.degrees(np.arctan2(np.maximum(0.0, inward_dx_r), dy_r))
     )
-    fa_r_deg = np.degrees(
-        np.arctan2(np.abs(wr_r[:, 0] - el_r[:, 0]), np.maximum(1e-4, el_r[:, 1] - wr_r[:, 1]))
+    forearm_outward_deg = 0.5 * (
+        np.degrees(np.arctan2(np.maximum(0.0, -inward_dx_l), dy_l))
+        + np.degrees(np.arctan2(np.maximum(0.0, -inward_dx_r), dy_r))
     )
+    fa_l_deg = np.degrees(np.arctan2(np.abs(wr_l[:, 0] - el_l[:, 0]), dy_l))
+    fa_r_deg = np.degrees(np.arctan2(np.abs(wr_r[:, 0] - el_r[:, 0]), dy_r))
     forearm_vertical_deg = 0.5 * (fa_l_deg + fa_r_deg)
 
-    # 3) Elbow extension / lockout angle
+    # 3) Elbow extension / lockout angle & L/R top elbow asymmetry (#5b)
     el_ang_l = _angle_3pt_deg(sh_l, el_l, wr_l)
     el_ang_r = _angle_3pt_deg(sh_r, el_r, wr_r)
+    top_elbow_asymmetry_deg = np.abs(el_ang_l - el_ang_r)
     angle_name = detection.get("angle", "front")
     if angle_name == "side":
-        # Prefer nearer arm with higher visibility on side profile
         mean_vis_l = float(np.mean(vis[13] + vis[15]))
         mean_vis_r = float(np.mean(vis[14] + vis[16]))
         elbow_lockout_deg = el_ang_l if mean_vis_l >= mean_vis_r else el_ang_r
@@ -141,10 +247,38 @@ def extract_view_kinematics(detection: dict[str, Any]) -> dict[str, Any]:
     else:
         elbow_lockout_deg = 0.5 * (el_ang_l + el_ang_r)
 
-    # 4) L/R wrist height asymmetry (% of shoulder width) & bar/weight tilt angle
+    # 4) L/R wrist height asymmetry & bar/weight tilt angle (#5a) & top clash distance (#13)
     lr_top_asymmetry_pct = (np.abs(wr_l[:, 1] - wr_r[:, 1]) / shoulder_width) * 100.0
-    wrist_span_x = np.maximum(0.05, np.abs(wr_r[:, 0] - wr_l[:, 0]))
+    wrist_span_x = np.maximum(0.04, np.abs(wr_r[:, 0] - wr_l[:, 0]))
     weight_tilt_deg = np.degrees(np.arctan2(np.abs(wr_l[:, 1] - wr_r[:, 1]), wrist_span_x))
+    top_clash_min_dist_pct = (np.abs(wr_r[:, 0] - wr_l[:, 0]) / shoulder_width) * 100.0
+
+    # 5) Side-view sagittal facing direction for #8 Anterior, #9 Posterior, #10 Head forward
+    knee_dir = float(np.median(kn_mid[:, 0] - hip_mid[:, 0]))
+    nose_dir = float(np.median(nose[:, 0] - sh_mid[:, 0]))
+    facing_sign = 1.0 if (knee_dir if abs(knee_dir) > 0.02 else nose_dir) >= 0.0 else -1.0
+
+    signed_wr_fwd_pct = ((wr_mid[:, 0] - sh_mid[:, 0]) * facing_sign / torso_len) * 100.0
+    anterior_lockout_offset_pct = np.maximum(0.0, signed_wr_fwd_pct)
+    posterior_lockout_offset_pct = np.maximum(0.0, -signed_wr_fwd_pct)
+
+    head_forward_proxy_pct = np.maximum(
+        0.0, ((ear_mid[:, 0] - sh_mid[:, 0]) * facing_sign / torso_len) * 100.0
+    )
+
+    # 6) Shrugging into ears proxy (#11): only valid when ear landmark sits genuinely above shoulder
+    raw_neck_gap = sh_mid[:, 1] - ear_mid[:, 1]
+    if float(np.median(raw_neck_gap)) >= 0.04:
+        neck_gap = np.maximum(0.01, raw_neck_gap)
+        neck_gap_base = float(max(0.04, np.percentile(neck_gap, 85)))
+        shrug_ear_shoulder_drop_pct = np.maximum(
+            0.0, ((neck_gap_base - neck_gap) / neck_gap_base) * 100.0
+        )
+    else:
+        shrug_ear_shoulder_drop_pct = np.zeros(n, dtype=np.float64)
+
+    # 7) Knee kick momentum (#12): upward knee vertical velocity (torso-lengths/sec)
+    knee_kick_vel_spike = np.maximum(0.0, -np.gradient(kn_mid[:, 1], dt) / torso_len)
 
     # 5) Scapular plane flare angle (primarily meaningful on top / high-45 view)
     # Measure horizontal elbow spread vs forward tuck component
@@ -182,6 +316,13 @@ def extract_view_kinematics(detection: dict[str, Any]) -> dict[str, Any]:
     kn_ang_r = _angle_3pt_deg(hip_r, kn_r, an_r)
     squat_depth_deg = np.minimum(kn_ang_l, kn_ang_r)
 
+    # Apply 5-frame rolling median filter to angle/offset series to reject single-frame MediaPipe spikes
+    def _med(arr: np.ndarray, size: int = 5) -> np.ndarray:
+        if len(arr) < 3:
+            return arr
+        k = min(size, len(arr) if len(arr) % 2 == 1 else max(1, len(arr) - 1))
+        return median_filter(arr, size=k, mode="nearest") if k >= 3 else arr
+
     return {
         "angle": angle_name,
         "fps": fps,
@@ -195,19 +336,34 @@ def extract_view_kinematics(detection: dict[str, Any]) -> dict[str, Any]:
         "wcoords": wcoords,
         "vis": vis,
         "detected_ratio": round(float(np.mean(detected_mask)), 3),
+        "tracking_quality": {
+            "detected_ratio": round(float(np.mean(detected_mask)), 3),
+            "mean_upper_body_vis": mean_upper_vis,
+            "occluded_joints": occluded_joints,
+        },
         "wrist_elev_norm": wrist_elev_norm,
         "squat_stand_norm": squat_stand_norm,
         "vertical_vel": vertical_vel,
         "wrist_center_x": wr_mid[:, 0] - sh_mid[:, 0],
         "metrics": {
-            "trunk_lean_deg": trunk_lean_deg,
-            "forearm_vertical_deg": forearm_vertical_deg,
-            "elbow_lockout_deg": elbow_lockout_deg,
-            "lr_top_asymmetry_pct": lr_top_asymmetry_pct,
-            "weight_tilt_deg": weight_tilt_deg,
-            "scapular_plane_flare_deg": scapular_plane_flare_deg,
-            "knee_valgus_pct": knee_valgus_pct,
-            "squat_depth_deg": squat_depth_deg,
+            "trunk_lean_deg": _med(trunk_lean_deg, 5),
+            "forearm_vertical_deg": _med(forearm_vertical_deg, 5),
+            "forearm_inward_deg": _med(forearm_inward_deg, 5),
+            "forearm_outward_deg": _med(forearm_outward_deg, 5),
+            "elbow_lockout_deg": _med(elbow_lockout_deg, 5),
+            "shallow_rep_elbow_deg": _med(elbow_lockout_deg, 5),
+            "top_elbow_asymmetry_deg": _med(top_elbow_asymmetry_deg, 5),
+            "lr_top_asymmetry_pct": _med(lr_top_asymmetry_pct, 5),
+            "weight_tilt_deg": _med(weight_tilt_deg, 5),
+            "scapular_plane_flare_deg": _med(scapular_plane_flare_deg, 5),
+            "anterior_lockout_offset_pct": _med(anterior_lockout_offset_pct, 5),
+            "posterior_lockout_offset_pct": _med(posterior_lockout_offset_pct, 5),
+            "head_forward_proxy_pct": _med(head_forward_proxy_pct, 5),
+            "shrug_ear_shoulder_drop_pct": _med(shrug_ear_shoulder_drop_pct, 5),
+            "knee_kick_vel_spike": _med(knee_kick_vel_spike, 3),
+            "top_clash_min_dist_pct": _med(top_clash_min_dist_pct, 5),
+            "knee_valgus_pct": _med(knee_valgus_pct, 5),
+            "squat_depth_deg": _med(squat_depth_deg, 5),
         },
     }
 
@@ -453,6 +609,139 @@ def segment_reps_bottom_to_lockout(
     return reps
 
 
+def _rule_frame_visibility(rule_key: str, angle: str, vis: np.ndarray) -> np.ndarray:
+    """
+    Return per-frame visibility confidence [0..1] for the exact joints required by `rule_key`
+    on camera `angle`. Used to strictly exclude frames/cameras with occluded joints (vis < 0.60).
+    """
+    n = vis.shape[1]
+    l_arm = np.minimum(np.minimum(vis[11], vis[13]), vis[15])
+    r_arm = np.minimum(np.minimum(vis[12], vis[14]), vis[16])
+    both_arms = np.minimum(l_arm, r_arm)
+    best_arm = np.maximum(l_arm, r_arm)
+    l_torso = np.minimum(vis[11], vis[23])
+    r_torso = np.minimum(vis[12], vis[24])
+    best_torso = np.maximum(l_torso, r_torso)
+    both_wrists = np.minimum(vis[15], vis[16])
+    both_shoulders = np.minimum(vis[11], vis[12])
+    both_elbows = np.minimum(vis[13], vis[14])
+
+    if rule_key == "trunk_lean_deg":
+        return best_torso if angle == "side" else np.minimum(l_torso, r_torso)
+    if rule_key in ("elbow_lockout_deg", "shallow_rep_elbow_deg"):
+        if angle == "side":
+            # Must match the nearer arm chosen in extract_view_kinematics
+            mean_vis_l = float(np.mean(vis[13] + vis[15]))
+            mean_vis_r = float(np.mean(vis[14] + vis[16]))
+            return l_arm if mean_vis_l >= mean_vis_r else r_arm
+        return both_arms
+    if rule_key in ("weight_tilt_deg", "top_clash_min_dist_pct", "lr_top_asymmetry_pct"):
+        return both_wrists
+    if rule_key == "top_elbow_asymmetry_deg":
+        return both_arms
+    if rule_key in ("forearm_inward_deg", "forearm_outward_deg", "forearm_vertical_deg"):
+        return np.minimum(both_elbows, both_wrists)
+    if rule_key == "scapular_plane_flare_deg":
+        return np.minimum(both_shoulders, both_elbows)
+    if rule_key in ("anterior_lockout_offset_pct", "posterior_lockout_offset_pct"):
+        return best_arm
+    if rule_key == "head_forward_proxy_pct":
+        head_v = np.maximum(np.maximum(vis[7], vis[8]), vis[0])
+        return np.minimum(head_v, np.maximum(vis[11], vis[12]))
+    if rule_key == "shrug_ear_shoulder_drop_pct":
+        head_v = np.maximum(np.maximum(vis[7], vis[8]), vis[0])
+        return np.minimum(head_v, both_shoulders)
+    if rule_key == "knee_kick_vel_spike":
+        return np.maximum(vis[25], vis[26])
+    if rule_key == "knee_valgus_pct":
+        return np.minimum(np.minimum(vis[25], vis[26]), np.minimum(vis[27], vis[28]))
+    if rule_key == "squat_depth_deg":
+        l_leg = np.minimum(np.minimum(vis[23], vis[25]), vis[27])
+        r_leg = np.minimum(np.minimum(vis[24], vis[26]), vis[28])
+        return np.maximum(l_leg, r_leg)
+    return np.ones(n, dtype=np.float64)
+
+
+def _longest_true_run_center(mask: np.ndarray) -> tuple[int, int]:
+    """Return (longest_run_len, center_index_of_longest_run) for a 1D boolean array."""
+    best_len = 0
+    best_start = 0
+    cur_len = 0
+    cur_start = 0
+    for i, flag in enumerate(mask):
+        if flag:
+            if cur_len == 0:
+                cur_start = i
+            cur_len += 1
+            if cur_len > best_len:
+                best_len = cur_len
+                best_start = cur_start
+        else:
+            cur_len = 0
+    return best_len, best_start + (best_len // 2)
+
+
+def _evaluate_sustained_series(
+    series: np.ndarray,
+    valid_mask: np.ndarray,
+    rule: MetricRule,
+    fps: float,
+    is_snapshot_win: bool = False,
+) -> Optional[tuple[float, str, int, int]]:
+    """
+    Evaluate a window of a metric curve requiring a sustained violation (~250-300 ms / >=20% of window)
+    instead of tripping on a single jittery frame.
+    Returns (measured_val, severity, local_idx, sustained_frames) or None if insufficient valid frames.
+    """
+    n_win = len(series)
+    valid_count = int(np.sum(valid_mask))
+    if n_win == 0 or valid_count < 2 or (valid_count / n_win) < 0.45:
+        return None
+
+    if rule.key == "shallow_rep_elbow_deg":
+        # Deepest angle reached at bottom (20th percentile of valid bottom frames ignores 1-frame spike)
+        valid_vals = series[valid_mask]
+        measured = float(np.percentile(valid_vals, 20))
+        sev = rule.evaluate(measured)
+        local_i = int(np.where(valid_mask)[0][len(valid_vals) // 2])
+        return round(measured, 1), sev, local_i, valid_count
+
+    if is_snapshot_win:
+        min_sustained = max(2, min(valid_count, 3))
+    else:
+        min_sustained = max(
+            3,
+            min(
+                valid_count,
+                max(int(round(0.25 * fps)), int(round(0.20 * n_win))),
+            ),
+        )
+
+    if rule.direction == "lower_is_better":
+        red_mask = valid_mask & (series > rule.amber_limit)
+        amber_or_red_mask = valid_mask & (series > rule.green_limit)
+    else:
+        red_mask = valid_mask & (series < rule.amber_limit)
+        amber_or_red_mask = valid_mask & (series < rule.green_limit)
+
+    red_run, red_center = _longest_true_run_center(red_mask)
+    red_total = int(np.sum(red_mask))
+    if red_run >= min_sustained or red_total >= min_sustained + 1:
+        val = float(np.median(series[red_mask]))
+        return round(val, 1), "red", red_center, max(red_run, red_total)
+
+    amb_run, amb_center = _longest_true_run_center(amber_or_red_mask)
+    amb_total = int(np.sum(amber_or_red_mask))
+    if amb_run >= min_sustained or amb_total >= min_sustained + 1:
+        val = float(np.median(series[amber_or_red_mask]))
+        return round(val, 1), "amber", amb_center, max(amb_run, amb_total)
+
+    # Sustained green: report robust median across valid frames
+    valid_indices = np.where(valid_mask)[0]
+    val = float(np.median(series[valid_mask]))
+    return round(val, 1), "green", int(valid_indices[len(valid_indices) // 2]), valid_count
+
+
 def analyse_multiview(
     detections: dict[str, dict[str, Any]],
     lift_override: str = "auto",
@@ -482,8 +771,9 @@ def analyse_multiview(
     master_times = np.arange(n_master, dtype=np.float64) / fps
     duration_sec = round(n_master / fps, 2)
 
-    # Align all metric curves onto master timeline
+    # Align all metric curves and visibility masks onto master timeline
     aligned_metrics: dict[str, dict[str, np.ndarray]] = {}
+    aligned_vis: dict[str, np.ndarray] = {}
     aligned_progress_parts: list[np.ndarray] = []
     aligned_wobble_x_parts: list[np.ndarray] = []
 
@@ -494,6 +784,10 @@ def analyse_multiview(
             m_key: _resample_to_master(m_arr, master_times, ang_fps, offset)
             for m_key, m_arr in kin["metrics"].items()
         }
+        vis_resampled = np.zeros((33, n_master), dtype=np.float64)
+        for j_i in range(33):
+            vis_resampled[j_i] = _resample_to_master(kin["vis"][j_i], master_times, ang_fps, offset)
+        aligned_vis[angle] = vis_resampled
         prog_src = (
             kin["squat_stand_norm"]
             if detected_lift == "squat"
@@ -554,11 +848,30 @@ def analyse_multiview(
     per_rep_details: list[dict[str, Any]] = []
     worst_by_rule: dict[str, dict[str, Any]] = {}
 
+    fused_vel = np.gradient(fused_progress, 1.0 / max(1.0, fps))
+    min_vis_for_scoring = 0.60
+
     for idx_r, rep in enumerate(raw_reps):
         r_num = rep["rep_number"]
-        s_i, p_i, e_i = rep["start_idx"], rep["peak_idx"], rep["end_idx"]
-        conc_slice = slice(s_i, p_i + 1)
-        peak_window = slice(max(s_i, p_i - 2), min(n_master, p_i + 3))
+        b_i, s_i, p_i, e_i = rep["bottom_idx"], rep["start_idx"], rep["peak_idx"], rep["end_idx"]
+
+        # Trim first/last 15% of concentric phase to avoid setup/rest false alarms (e.g. 0.1s)
+        conc_len = max(1, p_i - s_i)
+        trim = min(max(1, int(round(0.15 * conc_len))), max(0, (conc_len - 3) // 2))
+        conc_start = min(p_i, s_i + trim)
+        conc_end = max(conc_start + 1, p_i - trim + 1)
+        conc_slice = slice(conc_start, min(n_master, conc_end))
+
+        peak_window = slice(max(s_i + 1, p_i - 2), min(n_master, p_i + 3))
+        # Evaluate bottom depth on active rep reversal (avoid idle t=0 setup frame on Rep 1)
+        depth_anchor = e_i if (r_num == 1 and b_i < int(0.35 * fps) and e_i < n_master - 2) else b_i
+        bottom_window = slice(max(0, depth_anchor - 2), min(n_master, depth_anchor + 3))
+        kick_window = slice(max(0, s_i - 3), min(n_master, s_i + 3))
+
+        # Fault #14 Dropping & bouncing: eccentric peak speed / concentric peak speed ratio
+        conc_peak_v = max(0.08, float(np.max(fused_vel[s_i : p_i + 1])) if p_i >= s_i else 0.1)
+        ecc_peak_v = max(0.0, float(-np.min(fused_vel[p_i : e_i + 1])) if e_i > p_i else 0.0)
+        ecc_bounce_ratio = round(ecc_peak_v / conc_peak_v, 2)
 
         vel_loss_pct = round(
             max(0.0, (baseline_vel - rep["concentric_velocity"]) / max(baseline_vel, 1e-4) * 100.0),
@@ -572,69 +885,175 @@ def analyse_multiview(
 
         rep_penalties = 0.0
         rep_tags: list[str] = []
-        rep_metrics_out: dict[str, float] = {}
+        rep_metrics_out: dict[str, float] = {"eccentric_bounce_ratio": ecc_bounce_ratio}
+        rep_rule_results: dict[str, dict[str, Any]] = {}
 
         for rule in profile.rules:
-            avail_planes = [pl for pl in rule.planes if pl in aligned_metrics]
-            if not avail_planes:
-                avail_planes = [master_angle]  # fallback if single-camera test
-
-            # Select measurement window tailored to the biomechanical phase
-            if rule.key in ("elbow_lockout_deg", "lr_top_asymmetry_pct"):
-                win = peak_window
-            elif rule.key == "squat_depth_deg":
-                win = slice(max(0, s_i - 2), min(n_master, s_i + 3))
-            else:
-                win = conc_slice
-
-            plane_vals = []
-            plane_worst_idx = p_i
-            for pl in avail_planes:
-                series = aligned_metrics[pl][rule.key][win]
-                if len(series) == 0:
-                    continue
-                if rule.direction == "lower_is_better":
-                    local_i = int(np.argmax(series))
-                    val = float(series[local_i])
-                else:
-                    local_i = int(np.argmin(series))
-                    val = float(series[local_i])
-                plane_vals.append((val, win.start + local_i, pl))
-
-            if not plane_vals:
+            if rule.direction == "visual_only":
+                # Owned by Gemini visual rubric (e.g. #15 Wrists bent back)
                 continue
 
-            if rule.direction == "lower_is_better":
-                measured, frame_at, primary_pl = max(plane_vals, key=lambda x: x[0])
+            if rule.key == "eccentric_bounce_ratio":
+                measured = ecc_bounce_ratio
+                sev = rule.evaluate(measured)
+                frame_at = min(n_master - 1, e_i)
+                primary_pl = "side" if "side" in aligned_metrics else master_angle
+                sustained_f = 4
+                conf_vis = 0.9
             else:
-                measured, frame_at, primary_pl = min(plane_vals, key=lambda x: x[0])
+                avail_planes = [pl for pl in rule.planes if pl in aligned_metrics]
+                if not avail_planes:
+                    continue
 
-            measured = round(measured, 1)
+                # Restrict strictly sagittal/overhead/bilateral/coronal metrics to unforeshortened planes
+                if rule.key in (
+                    "trunk_lean_deg",
+                    "anterior_lockout_offset_pct",
+                    "posterior_lockout_offset_pct",
+                    "head_forward_proxy_pct",
+                ) and "side" in aligned_metrics:
+                    avail_planes = ["side"]
+                elif rule.key == "scapular_plane_flare_deg" and "top" in aligned_metrics:
+                    avail_planes = ["top"]
+                elif rule.key in ("elbow_lockout_deg", "shallow_rep_elbow_deg"):
+                    # Overhead TOP camera severely foreshortens vertical elbow extension -> exclude top
+                    avail_planes = [pl for pl in avail_planes if pl in ("front", "side")]
+                elif rule.key in ("weight_tilt_deg", "top_elbow_asymmetry_deg", "top_clash_min_dist_pct"):
+                    avail_planes = [pl for pl in avail_planes if pl in ("front", "top")]
+
+                is_snapshot = rule.key in (
+                    "elbow_lockout_deg",
+                    "top_elbow_asymmetry_deg",
+                    "anterior_lockout_offset_pct",
+                    "posterior_lockout_offset_pct",
+                    "shrug_ear_shoulder_drop_pct",
+                    "top_clash_min_dist_pct",
+                    "shallow_rep_elbow_deg",
+                    "squat_depth_deg",
+                    "knee_kick_vel_spike",
+                )
+                if rule.key in (
+                    "elbow_lockout_deg",
+                    "top_elbow_asymmetry_deg",
+                    "anterior_lockout_offset_pct",
+                    "posterior_lockout_offset_pct",
+                    "shrug_ear_shoulder_drop_pct",
+                    "top_clash_min_dist_pct",
+                ):
+                    win = peak_window
+                elif rule.key == "trunk_lean_deg":
+                    # Lumbar arch peaks from mid-drive through lockout; keep early setup trimmed!
+                    win = slice(conc_start, min(n_master, p_i + 2))
+                elif rule.key in ("shallow_rep_elbow_deg", "squat_depth_deg"):
+                    win = bottom_window
+                elif rule.key == "knee_kick_vel_spike":
+                    win = kick_window
+                else:
+                    win = conc_slice
+
+                plane_evals = []
+                for pl in avail_planes:
+                    if rule.key not in aligned_metrics[pl]:
+                        continue
+                    series = aligned_metrics[pl][rule.key][win]
+                    if len(series) < 2:
+                        continue
+
+                    # Strict occlusion exclusion: require required joints vis >= 0.60
+                    req_vis = _rule_frame_visibility(rule.key, pl, aligned_vis[pl])[win]
+                    vis_mask = req_vis >= min_vis_for_scoring
+
+                    # Active movement gate on concentric rules so setup/rest frames never fire
+                    if not is_snapshot:
+                        active_vel = fused_vel[win] >= 0.06
+                        if int(np.sum(vis_mask & active_vel)) >= 3:
+                            vis_mask = vis_mask & active_vel
+
+                    ev = _evaluate_sustained_series(
+                        series, vis_mask, rule, fps=fps, is_snapshot_win=is_snapshot
+                    )
+                    if ev is None:
+                        continue
+                    val_p, sev_p, loc_i, sust_f = ev
+                    mean_v = float(np.mean(req_vis[vis_mask])) if np.any(vis_mask) else 0.0
+                    plane_evals.append((val_p, sev_p, win.start + loc_i, pl, sust_f, mean_v))
+
+                if not plane_evals:
+                    # All candidate cameras had occluded joints (vis < 0.60) -> do NOT score!
+                    continue
+
+                # Pick highest-confidence unoccluded plane (preferring worst confirmed severity if tied)
+                sev_ord = {"red": 2, "amber": 1, "green": 0}
+                if rule.key == "shallow_rep_elbow_deg":
+                    measured, sev, frame_at, primary_pl, sustained_f, conf_vis = min(
+                        plane_evals, key=lambda x: x[0]
+                    )
+                else:
+                    measured, sev, frame_at, primary_pl, sustained_f, conf_vis = max(
+                        plane_evals, key=lambda x: (sev_ord[x[1]], x[5], x[4])
+                    )
+
             rep_metrics_out[rule.key] = measured
-            sev = rule.evaluate(measured)
+            rep_rule_results[rule.key] = {
+                "rule": rule,
+                "measured": measured,
+                "severity": sev,
+                "frame_at": frame_at,
+                "primary_pl": primary_pl,
+                "sustained_f": sustained_f,
+                "conf_vis": conf_vis,
+            }
+
+        # Prevent contradictory forearm inward + outward alerts on the same rep
+        if "forearm_inward_deg" in rep_rule_results and "forearm_outward_deg" in rep_rule_results:
+            in_r = rep_rule_results["forearm_inward_deg"]
+            out_r = rep_rule_results["forearm_outward_deg"]
+            if in_r["severity"] != "green" and out_r["severity"] != "green":
+                if (in_r["sustained_f"], in_r["measured"]) >= (out_r["sustained_f"], out_r["measured"]):
+                    out_r["severity"] = "green"
+                else:
+                    in_r["severity"] = "green"
+
+        for r_key, res_item in rep_rule_results.items():
+            rule = res_item["rule"]
+            sev = res_item["severity"]
+            measured = res_item["measured"]
+            frame_at = res_item["frame_at"]
+            primary_pl = res_item["primary_pl"]
+            sustained_f = res_item["sustained_f"]
+            conf_vis = res_item["conf_vis"]
 
             if sev == "red":
-                rep_penalties += 18.0
+                rep_penalties += 14.0
                 rep_tags.append(rule.title)
             elif sev == "amber":
-                rep_penalties += 8.0
+                rep_penalties += 6.0
                 rep_tags.append(f"{rule.title} (mild)")
 
-            prev_w = worst_by_rule.get(rule.key)
+            sev_ord = {"red": 2, "amber": 1, "green": 0}
+            prev_w = worst_by_rule.get(r_key)
             is_worse = (
                 prev_w is None
-                or (rule.direction == "lower_is_better" and measured > prev_w["measured"])
-                or (rule.direction == "higher_is_better" and measured < prev_w["measured"])
+                or sev_ord[sev] > sev_ord[prev_w["severity"]]
+                or (
+                    sev == prev_w["severity"]
+                    and (
+                        (rule.direction == "lower_is_better" and measured > prev_w["measured"])
+                        or (rule.direction == "higher_is_better" and measured < prev_w["measured"])
+                    )
+                )
             )
             if is_worse:
-                worst_by_rule[rule.key] = {
+                worst_by_rule[r_key] = {
                     "rule": rule,
                     "measured": measured,
                     "severity": sev,
                     "timestamp_sec": round(frame_at / fps, 2),
                     "rep_number": r_num,
-                    "planes_involved": list(rule.planes),
+                    "planes_involved": [primary_pl] + [p for p in rule.planes if p != primary_pl and p in aligned_metrics],
                     "primary_plane": primary_pl,
+                    "sustained_frames": sustained_f,
+                    "confidence_vis": round(conf_vis, 2),
                 }
 
         if danger_flag:
@@ -669,16 +1088,34 @@ def analyse_multiview(
             }
         )
 
-    # Convert rule evaluations into ordered FaultFinding objects (red -> amber -> top green)
+    # Convert rule evaluations into ordered FaultFinding objects:
+    # Prioritize confirmed cv_and_gemini core faults over proxy heuristics, and cap at Top 3
     sev_rank = {"red": 0, "amber": 1, "green": 2}
+    owner_rank = {"cv_and_gemini": 0, "gemini_plus_cv_proxy": 1, "gemini_visual_primary": 2}
     sorted_evals = sorted(
         worst_by_rule.values(),
-        key=lambda item: (sev_rank[item["severity"]], item["timestamp_sec"]),
+        key=lambda item: (
+            sev_rank[item["severity"]],
+            owner_rank.get(item["rule"].detection_owner, 1),
+            item["rule"].fault_number or 99,
+            -item.get("confidence_vis", 0.9),
+            -item.get("sustained_frames", 0),
+        ),
     )
 
+    faults_emitted = 0
+    green_emitted = 0
     for item in sorted_evals:
         rule: MetricRule = item["rule"]
         sev = item["severity"]
+        if sev == "green":
+            if green_emitted >= 2:
+                continue
+            green_emitted += 1
+        else:
+            if faults_emitted >= 3:
+                continue
+            faults_emitted += 1
         val_str = f"{item['measured']}{rule.unit}"
         planes_str = " + ".join(p.upper() for p in item["planes_involved"])
         if sev == "green":
@@ -706,6 +1143,8 @@ def analyse_multiview(
                 rep_number=item["rep_number"],
                 planes_involved=item["planes_involved"],
                 metric_key=rule.key,
+                fault_number=rule.fault_number or None,
+                detection_owner=rule.detection_owner,
                 measured_value=val_str,
                 rule_threshold=rule.threshold_label(),
                 explanation=expl,
@@ -764,10 +1203,8 @@ def analyse_multiview(
         rule = item["rule"]
         label = f"{rule.title} ({item['measured']}{rule.unit} · Rep {item['rep_number']})"
         three_caught.append(label)
-        if "front" in rule.planes:
-            single_caught.append(label)
-        else:
-            caught_plane = item["planes_involved"][0]
+        if rule.single_phone_blindspot or rule.planes[0] in ("side", "top"):
+            caught_plane = rule.planes[0]
             missed_items.append(
                 MissedFaultItem(
                     title=rule.title,
@@ -778,6 +1215,8 @@ def analyse_multiview(
                     or f"Requires orthogonal {caught_plane.upper()} plane perspective.",
                 )
             )
+        else:
+            single_caught.append(label)
 
     single_score_est = min(100, overall_score + 12 * len(missed_items))
     proof_comparison = ProofComparison(
@@ -845,6 +1284,9 @@ def analyse_multiview(
         "fps": fps,
         "overall_score": overall_score,
         "sync": sync_info,
+        "tracking_quality": {
+            ang: kin["tracking_quality"] for ang, kin in kin_by_angle.items()
+        },
         "reps": per_rep_details,
         "findings": [f.model_dump() for f in findings],
         "safety": safety_report.model_dump(),

@@ -4,103 +4,197 @@
   "detected_equipment": "Seated Dumbbells / Barbell Overhead Press",
   "rep_count": 5,
   "target_reps": 6,
-  "overall_score": 61,
+  "overall_score": 46,
   "summary_text": "Strong opening two reps from the shoulder rack, but as fatigue built on Reps 4\u20135 your lower back hyperextended >22\u00b0 (SIDE view), elbows flared into an 85\u00b0 T-plane (TOP view), and Rep 5 hit a 35%+ speed drop with lateral wobble.",
   "vs_previous_set": null,
   "findings": [
     {
-      "id": "forearm_vertical_deg_rep_5",
-      "title": "Forearm Vertical Stack",
+      "id": "elbow_lockout_deg_rep_1",
+      "title": "Short of Lockout",
       "severity": "red",
-      "timestamp_sec": 9.93,
-      "rep_number": 5,
+      "timestamp_sec": 1.13,
+      "rep_number": 1,
+      "planes_involved": [
+        "side",
+        "front",
+        "top"
+      ],
+      "metric_key": "elbow_lockout_deg",
+      "fault_number": 6,
+      "detection_owner": "cv_and_gemini",
+      "measured_value": "96.2\u00b0",
+      "rule_threshold": "\u2265 165\u00b0 green \u00b7 < 155\u00b0 red",
+      "explanation": "Form breakdown on Rep 1 (SIDE + FRONT + TOP view): short of lockout hit 96.2\u00b0, exceeding safe threshold (\u2265 165\u00b0 green \u00b7 < 155\u00b0 red).",
+      "fix_cue": "Finish every rep to full overhead elbow extension (>165\u00b0) before lowering."
+    },
+    {
+      "id": "shrug_ear_shoulder_drop_pct_rep_1",
+      "title": "Shrugging Into the Ears",
+      "severity": "red",
+      "timestamp_sec": 1.13,
+      "rep_number": 1,
       "planes_involved": [
         "front",
+        "top",
         "side"
       ],
-      "metric_key": "forearm_vertical_deg",
-      "measured_value": "19.1\u00b0",
+      "metric_key": "shrug_ear_shoulder_drop_pct",
+      "fault_number": 11,
+      "detection_owner": "gemini_plus_cv_proxy",
+      "measured_value": "66.7%",
+      "rule_threshold": "\u2264 18% green \u00b7 > 30% red",
+      "explanation": "Form breakdown on Rep 1 (FRONT + TOP + SIDE view): shrugging into the ears hit 66.7%, exceeding safe threshold (\u2264 18% green \u00b7 > 30% red).",
+      "fix_cue": "Keep upper traps relaxed and shoulders depressed away from your earlobes."
+    },
+    {
+      "id": "forearm_inward_deg_rep_4",
+      "title": "Forearms Tilted In (A-Frame)",
+      "severity": "red",
+      "timestamp_sec": 7.33,
+      "rep_number": 4,
+      "planes_involved": [
+        "top",
+        "front"
+      ],
+      "metric_key": "forearm_inward_deg",
+      "fault_number": 3,
+      "detection_owner": "cv_and_gemini",
+      "measured_value": "86.8\u00b0",
       "rule_threshold": "\u2264 10\u00b0 green \u00b7 > 18\u00b0 red",
-      "explanation": "Form breakdown on Rep 5 (FRONT + SIDE view): forearm vertical stack hit 19.1\u00b0, exceeding safe threshold (\u2264 10\u00b0 green \u00b7 > 18\u00b0 red).",
-      "fix_cue": "Stack your elbows directly beneath your wrists before driving up."
+      "explanation": "Form breakdown on Rep 4 (TOP + FRONT view): forearms tilted in (a-frame) hit 86.8\u00b0, exceeding safe threshold (\u2264 10\u00b0 green \u00b7 > 18\u00b0 red).",
+      "fix_cue": "Keep wrists stacked vertically over elbows\u2014don't let hands drift inward toward ears."
     },
     {
       "id": "scapular_plane_flare_deg_rep_5",
-      "title": "Scapular Plane Elbow Path",
+      "title": "Elbows Flared Out",
       "severity": "red",
       "timestamp_sec": 9.93,
       "rep_number": 5,
       "planes_involved": [
-        "top"
+        "top",
+        "front",
+        "side"
       ],
       "metric_key": "scapular_plane_flare_deg",
+      "fault_number": 2,
+      "detection_owner": "cv_and_gemini",
       "measured_value": "86.0\u00b0",
-      "rule_threshold": "\u2264 68\u00b0 green \u00b7 > 80\u00b0 red",
-      "explanation": "Form breakdown on Rep 5 (TOP view): scapular plane elbow path hit 86.0\u00b0, exceeding safe threshold (\u2264 68\u00b0 green \u00b7 > 80\u00b0 red).",
-      "fix_cue": "Bring elbows ~30\u00b0 forward into the scapular plane instead of flaring straight sideways."
+      "rule_threshold": "\u2264 65\u00b0 green \u00b7 > 78\u00b0 red",
+      "explanation": "Form breakdown on Rep 5 (TOP + FRONT + SIDE view): elbows flared out hit 86.0\u00b0, exceeding safe threshold (\u2264 65\u00b0 green \u00b7 > 78\u00b0 red).",
+      "fix_cue": "Bring elbows 30\u00b0\u201345\u00b0 forward into the scapular plane instead of a wide T-shape."
+    },
+    {
+      "id": "forearm_outward_deg_rep_5",
+      "title": "Forearms Tilted Out (V-Flare)",
+      "severity": "red",
+      "timestamp_sec": 9.93,
+      "rep_number": 5,
+      "planes_involved": [
+        "top",
+        "front"
+      ],
+      "metric_key": "forearm_outward_deg",
+      "fault_number": 4,
+      "detection_owner": "cv_and_gemini",
+      "measured_value": "44.6\u00b0",
+      "rule_threshold": "\u2264 10\u00b0 green \u00b7 > 18\u00b0 red",
+      "explanation": "Form breakdown on Rep 5 (TOP + FRONT view): forearms tilted out (v-flare) hit 44.6\u00b0, exceeding safe threshold (\u2264 10\u00b0 green \u00b7 > 18\u00b0 red).",
+      "fix_cue": "Keep elbows directly underneath wrists\u2014don't let hands flare wide outside elbows."
     },
     {
       "id": "trunk_lean_deg_rep_5",
-      "title": "Backward Trunk Lean (Lumbar Arch)",
+      "title": "Leaning Back or Arching",
       "severity": "red",
       "timestamp_sec": 11.2,
       "rep_number": 5,
       "planes_involved": [
-        "side"
-      ],
-      "metric_key": "trunk_lean_deg",
-      "measured_value": "24.5\u00b0",
-      "rule_threshold": "\u2264 10\u00b0 green \u00b7 > 18\u00b0 red",
-      "explanation": "Form breakdown on Rep 5 (SIDE view): backward trunk lean (lumbar arch) hit 24.5\u00b0, exceeding safe threshold (\u2264 10\u00b0 green \u00b7 > 18\u00b0 red).",
-      "fix_cue": "Brace abs hard and keep your ribs pinned down against the pad."
-    },
-    {
-      "id": "lr_top_asymmetry_pct_rep_5",
-      "title": "L/R Overhead Lockout Asymmetry",
-      "severity": "red",
-      "timestamp_sec": 11.2,
-      "rep_number": 5,
-      "planes_involved": [
+        "side",
         "front",
         "top"
       ],
-      "metric_key": "lr_top_asymmetry_pct",
-      "measured_value": "15.5%",
-      "rule_threshold": "\u2264 6% green \u00b7 > 12% red",
-      "explanation": "Form breakdown on Rep 5 (FRONT + TOP view): l/r overhead lockout asymmetry hit 15.5%, exceeding safe threshold (\u2264 6% green \u00b7 > 12% red).",
-      "fix_cue": "Match drive speed on both arms so left and right lock out at equal height."
+      "metric_key": "trunk_lean_deg",
+      "fault_number": 1,
+      "detection_owner": "cv_and_gemini",
+      "measured_value": "24.5\u00b0",
+      "rule_threshold": "\u2264 10\u00b0 green \u00b7 > 20\u00b0 red",
+      "explanation": "Form breakdown on Rep 5 (SIDE + FRONT + TOP view): leaning back or arching hit 24.5\u00b0, exceeding safe threshold (\u2264 10\u00b0 green \u00b7 > 20\u00b0 red).",
+      "fix_cue": "Brace abs hard and keep your ribs pinned down with lower back flush on the pad."
     },
     {
-      "id": "elbow_lockout_deg_rep_5",
-      "title": "Overhead Elbow Lockout",
+      "id": "head_forward_proxy_pct_rep_5",
+      "title": "Head Forward or Looking Up",
       "severity": "red",
-      "timestamp_sec": 11.33,
+      "timestamp_sec": 11.2,
       "rep_number": 5,
       "planes_involved": [
+        "side",
         "front",
-        "side"
+        "top"
       ],
-      "metric_key": "elbow_lockout_deg",
-      "measured_value": "139.3\u00b0",
-      "rule_threshold": "\u2265 165\u00b0 green \u00b7 < 152\u00b0 red",
-      "explanation": "Form breakdown on Rep 5 (FRONT + SIDE view): overhead elbow lockout hit 139.3\u00b0, exceeding safe threshold (\u2265 165\u00b0 green \u00b7 < 152\u00b0 red).",
-      "fix_cue": "Finish each press all the way to full elbow extension overhead."
+      "metric_key": "head_forward_proxy_pct",
+      "fault_number": 10,
+      "detection_owner": "gemini_plus_cv_proxy",
+      "measured_value": "49.8%",
+      "rule_threshold": "\u2264 20% green \u00b7 > 32% red",
+      "explanation": "Form breakdown on Rep 5 (SIDE + FRONT + TOP view): head forward or looking up hit 49.8%, exceeding safe threshold (\u2264 20% green \u00b7 > 32% red).",
+      "fix_cue": "Keep the back of your head lightly resting on the pad with gaze straight ahead."
     },
     {
       "id": "weight_tilt_deg_rep_5",
-      "title": "Wrist / Weight Line Tilt",
+      "title": "Uneven Press (Weight Tilt)",
       "severity": "amber",
       "timestamp_sec": 11.2,
       "rep_number": 5,
       "planes_involved": [
         "front",
-        "top"
+        "top",
+        "side"
       ],
       "metric_key": "weight_tilt_deg",
+      "fault_number": 5,
+      "detection_owner": "cv_and_gemini",
       "measured_value": "5.1\u00b0",
-      "rule_threshold": "\u2264 5\u00b0 green \u00b7 > 10\u00b0 red",
-      "explanation": "Moderate drift on Rep 5 (FRONT + TOP view): wrist / weight line tilt reached 5.1\u00b0 (\u2264 5\u00b0 green \u00b7 > 10\u00b0 red).",
-      "fix_cue": "Keep both hands rising on a level horizontal line."
+      "rule_threshold": "\u2264 3\u00b0 green \u00b7 > 6\u00b0 red",
+      "explanation": "Moderate drift on Rep 5 (FRONT + TOP + SIDE view): uneven press (weight tilt) reached 5.1\u00b0 (\u2264 3\u00b0 green \u00b7 > 6\u00b0 red).",
+      "fix_cue": "Drive both arms at the same speed so weights stay level throughout the press."
+    },
+    {
+      "id": "knee_kick_vel_spike_rep_1",
+      "title": "Knee Kick Momentum",
+      "severity": "green",
+      "timestamp_sec": 0.33,
+      "rep_number": 1,
+      "planes_involved": [
+        "side",
+        "front",
+        "top"
+      ],
+      "metric_key": "knee_kick_vel_spike",
+      "fault_number": 12,
+      "detection_owner": "cv_and_gemini",
+      "measured_value": "0.0 tl/s",
+      "rule_threshold": "\u2264 0.35 tl/s green \u00b7 > 0.65 tl/s red",
+      "explanation": "Solid mechanics on SIDE + FRONT + TOP: knee kick momentum stayed well within target at 0.0 tl/s (\u2264 0.35 tl/s green \u00b7 > 0.65 tl/s red).",
+      "fix_cue": "Keep feet planted and knees still\u2014press strictly with your shoulders, not leg bounce."
+    },
+    {
+      "id": "posterior_lockout_offset_pct_rep_1",
+      "title": "Weights Behind the Head",
+      "severity": "green",
+      "timestamp_sec": 1.13,
+      "rep_number": 1,
+      "planes_involved": [
+        "side",
+        "top",
+        "front"
+      ],
+      "metric_key": "posterior_lockout_offset_pct",
+      "fault_number": 9,
+      "detection_owner": "cv_and_gemini",
+      "measured_value": "0.0%",
+      "rule_threshold": "\u2264 14% green \u00b7 > 24% red",
+      "explanation": "Solid mechanics on SIDE + TOP + FRONT: weights behind the head stayed well within target at 0.0% (\u2264 14% green \u00b7 > 24% red).",
+      "fix_cue": "Keep weights stacked over mid-ear\u2014don't over-rotate shoulders behind your head."
     }
   ],
   "safety": {
@@ -120,9 +214,11 @@
         "velocity_loss_pct": 0.0,
         "wobble_spike_pct": 0.0,
         "danger_flag": false,
-        "rep_score": 92,
+        "rep_score": 66,
         "fault_tags": [
-          "Overhead Elbow Lockout (mild)"
+          "Short of Lockout",
+          "Head Forward or Looking Up (mild)",
+          "Shrugging Into the Ears"
         ]
       },
       {
@@ -135,9 +231,12 @@
         "velocity_loss_pct": 6.9,
         "wobble_spike_pct": 0.0,
         "danger_flag": false,
-        "rep_score": 92,
+        "rep_score": 60,
         "fault_tags": [
-          "Overhead Elbow Lockout (mild)"
+          "Forearms Tilted In (A-Frame) (mild)",
+          "Short of Lockout",
+          "Head Forward or Looking Up (mild)",
+          "Shrugging Into the Ears"
         ]
       },
       {
@@ -150,13 +249,16 @@
         "velocity_loss_pct": 14.3,
         "wobble_spike_pct": 0.0,
         "danger_flag": false,
-        "rep_score": 50,
+        "rep_score": 35,
         "fault_tags": [
-          "Backward Trunk Lean (Lumbar Arch) (mild)",
-          "Forearm Vertical Stack (mild)",
-          "Overhead Elbow Lockout",
-          "L/R Overhead Lockout Asymmetry (mild)",
-          "Scapular Plane Elbow Path (mild)"
+          "Leaning Back or Arching (mild)",
+          "Elbows Flared Out (mild)",
+          "Forearms Tilted In (A-Frame)",
+          "Forearms Tilted Out (V-Flare) (mild)",
+          "Uneven Press (Weight Tilt) (mild)",
+          "Short of Lockout",
+          "Head Forward or Looking Up",
+          "Shrugging Into the Ears"
         ]
       },
       {
@@ -171,11 +273,14 @@
         "danger_flag": false,
         "rep_score": 35,
         "fault_tags": [
-          "Backward Trunk Lean (Lumbar Arch)",
-          "Forearm Vertical Stack (mild)",
-          "Overhead Elbow Lockout",
-          "L/R Overhead Lockout Asymmetry",
-          "Scapular Plane Elbow Path"
+          "Leaning Back or Arching",
+          "Elbows Flared Out",
+          "Forearms Tilted In (A-Frame)",
+          "Forearms Tilted Out (V-Flare) (mild)",
+          "Uneven Press (Weight Tilt) (mild)",
+          "Short of Lockout",
+          "Head Forward or Looking Up",
+          "Shrugging Into the Ears"
         ]
       },
       {
@@ -190,12 +295,14 @@
         "danger_flag": true,
         "rep_score": 35,
         "fault_tags": [
-          "Backward Trunk Lean (Lumbar Arch)",
-          "Forearm Vertical Stack",
-          "Overhead Elbow Lockout",
-          "L/R Overhead Lockout Asymmetry",
-          "Wrist / Weight Line Tilt (mild)",
-          "Scapular Plane Elbow Path",
+          "Leaning Back or Arching",
+          "Elbows Flared Out",
+          "Forearms Tilted In (A-Frame)",
+          "Forearms Tilted Out (V-Flare)",
+          "Uneven Press (Weight Tilt) (mild)",
+          "Short of Lockout",
+          "Head Forward or Looking Up",
+          "Shrugging Into the Ears",
           "Fatigue + Wobble Risk"
         ]
       }
@@ -207,52 +314,80 @@
     "priority": "critical"
   },
   "proof_comparison": {
-    "single_phone_score_estimate": 85,
-    "three_phone_score": 61,
+    "single_phone_score_estimate": 100,
+    "three_phone_score": 46,
     "single_phone_caught": [
-      "Forearm Vertical Stack (19.1\u00b0 \u00b7 Rep 5)",
-      "L/R Overhead Lockout Asymmetry (15.5% \u00b7 Rep 5)",
-      "Overhead Elbow Lockout (139.3\u00b0 \u00b7 Rep 5)",
-      "Wrist / Weight Line Tilt (5.1\u00b0 \u00b7 Rep 5)"
+      "Shrugging Into the Ears (66.7% \u00b7 Rep 1)",
+      "Uneven Press (Weight Tilt) (5.1\u00b0 \u00b7 Rep 5)"
     ],
     "three_phones_caught": [
-      "Forearm Vertical Stack (19.1\u00b0 \u00b7 Rep 5)",
-      "Scapular Plane Elbow Path (86.0\u00b0 \u00b7 Rep 5)",
-      "Backward Trunk Lean (Lumbar Arch) (24.5\u00b0 \u00b7 Rep 5)",
-      "L/R Overhead Lockout Asymmetry (15.5% \u00b7 Rep 5)",
-      "Overhead Elbow Lockout (139.3\u00b0 \u00b7 Rep 5)",
-      "Wrist / Weight Line Tilt (5.1\u00b0 \u00b7 Rep 5)"
+      "Short of Lockout (96.2\u00b0 \u00b7 Rep 1)",
+      "Shrugging Into the Ears (66.7% \u00b7 Rep 1)",
+      "Forearms Tilted In (A-Frame) (86.8\u00b0 \u00b7 Rep 4)",
+      "Elbows Flared Out (86.0\u00b0 \u00b7 Rep 5)",
+      "Forearms Tilted Out (V-Flare) (44.6\u00b0 \u00b7 Rep 5)",
+      "Leaning Back or Arching (24.5\u00b0 \u00b7 Rep 5)",
+      "Head Forward or Looking Up (49.8% \u00b7 Rep 5)",
+      "Uneven Press (Weight Tilt) (5.1\u00b0 \u00b7 Rep 5)"
     ],
     "missed_by_single_phone": [
       {
-        "title": "Scapular Plane Elbow Path",
+        "title": "Short of Lockout",
+        "caught_by_plane": "side",
+        "timestamp_sec": 1.13,
+        "measured_value": "96.2\u00b0",
+        "why_front_missed": "Requires orthogonal SIDE plane perspective."
+      },
+      {
+        "title": "Forearms Tilted In (A-Frame)",
+        "caught_by_plane": "top",
+        "timestamp_sec": 7.33,
+        "measured_value": "86.8\u00b0",
+        "why_front_missed": "Requires orthogonal TOP plane perspective."
+      },
+      {
+        "title": "Elbows Flared Out",
         "caught_by_plane": "top",
         "timestamp_sec": 9.93,
         "measured_value": "86.0\u00b0",
-        "why_front_missed": "Front camera projects horizontal shoulder angle flat and misses 90\u00b0 coronal T-flare."
+        "why_front_missed": "Front camera projects horizontal shoulder abduction flat and misses impingement-prone 90\u00b0 coronal T-flare."
       },
       {
-        "title": "Backward Trunk Lean (Lumbar Arch)",
+        "title": "Forearms Tilted Out (V-Flare)",
+        "caught_by_plane": "top",
+        "timestamp_sec": 9.93,
+        "measured_value": "44.6\u00b0",
+        "why_front_missed": "Requires orthogonal TOP plane perspective."
+      },
+      {
+        "title": "Leaning Back or Arching",
         "caught_by_plane": "side",
         "timestamp_sec": 11.2,
         "measured_value": "24.5\u00b0",
-        "why_front_missed": "Front camera looks straight down the Z-axis and misses sagittal lumbar hyperextension."
+        "why_front_missed": "Single front camera suffers Z-axis foreshortening and misses sagittal lumbar arch and bench gap."
+      },
+      {
+        "title": "Head Forward or Looking Up",
+        "caught_by_plane": "side",
+        "timestamp_sec": 11.2,
+        "measured_value": "49.8%",
+        "why_front_missed": "Front camera hides sagittal neck craning and bench head-pad gap."
       }
     ]
   },
   "dos": [
-    "Brace abs and glutes; keep ribs stacked down over pelvis throughout every rep.",
-    "Start each rep cleanly from shoulder level and press smoothly to full overhead lockout.",
-    "Keep forearms stacked vertically directly underneath wrists from the bottom drive.",
-    "Press with elbows ~30\u00b0\u201345\u00b0 forward in the scapular plane rather than flared 90\u00b0 sideways.",
-    "Drive left and right arms evenly so both weights lock out level at the top."
+    "Brace abs and glutes; keep lower back flush with the bench pad and ribs stacked down.",
+    "Press with elbows ~30\u00b0\u201345\u00b0 forward in the scapular plane instead of flaring 90\u00b0 sideways.",
+    "Keep forearms vertical and wrists neutral directly over elbows throughout the press.",
+    "Lower under control to ear/chin level (~85\u00b0\u201390\u00b0 elbow flexion) and drive evenly to full lockout (>165\u00b0) over mid-ear.",
+    "Keep head neutral against the pad, shoulders depressed away from ears, and feet planted without knee kick."
   ],
   "donts": [
-    "Don't arch your lower back or lean your torso >15\u00b0 backward to turn OHP into an incline press.",
-    "Don't let wrists cave inward or flare wide outside elbows (unstacked forearms).",
-    "Don't cut reps short before overhead elbow lockout (<155\u00b0).",
-    "Don't flare elbows straight out into a 90\u00b0 T-pose at shoulder height (impingement risk).",
-    "Don't twist or hike one shoulder to grind out fatigued reps when bar speed drops."
+    "Don't arch your lower back off the pad (>20\u00b0 lean) or flare elbows into a 180\u00b0 T-shape.",
+    "Don't let forearms collapse inward (A-frame) or flare outward (V/Y-shape), or bend wrists back under load.",
+    "Don't cut reps shallow (>90\u00b0 bottom bend) or stop short of lockout (<155\u00b0), nor push weights in front of the face or behind the head.",
+    "Don't crane your neck forward, shrug traps into your ears, or kick with your knees to launch the weights.",
+    "Don't clash dumbbells together at the top or free-fall drop and bounce at the bottom."
   ],
   "analysis_source": "golden_cache",
   "model_used": "golden-cached-multimodal",

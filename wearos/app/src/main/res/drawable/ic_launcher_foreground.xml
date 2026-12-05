@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer spatial targeting ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,24A30,30 0 1,0 54,84A30,30 0 1,0 54,24z"
+        android:strokeWidth="3.5"
+        android:strokeColor="#242D3D" />
+    <!-- 3-camera lime nodes (Front, Side, Top) -->
+    <path
+        android:fillColor="#B8FF00"
+        android:pathData="M54,20a4,4 0 1,0 0,8a4,4 0 1,0 0,-8z" />
+    <path
+        android:fillColor="#B8FF00"
+        android:pathData="M24,68a4,4 0 1,0 0,8a4,4 0 1,0 0,-8z" />
+    <path
+        android:fillColor="#B8FF00"
+        android:pathData="M84,68a4,4 0 1,0 0,8a4,4 0 1,0 0,-8z" />
+    <!-- Center barbell glyph -->
+    <path
+        android:fillColor="#B8FF00"
+        android:pathData="M34,51h40v6h-40z" />
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M30,44h6v20h-6z" />
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M72,44h6v20h-6z" />
+</vector>

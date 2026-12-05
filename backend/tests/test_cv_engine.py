@@ -122,7 +122,7 @@ def test_fatigue_danger_rule_and_wobble_cap_300():
         {"conc_sec": 0.75, "ecc_sec": 0.85, "trunk_lean_deg": 6.0, "forearm_deg": 4.0, "lockout_deg": 170.0, "asym_pct": 2.0, "flare_deg": 45.0, "wobble_amp": 0.001},
         {"conc_sec": 0.78, "ecc_sec": 0.85, "trunk_lean_deg": 7.0, "forearm_deg": 5.0, "lockout_deg": 169.0, "asym_pct": 3.0, "flare_deg": 46.0, "wobble_amp": 0.001},
         # Rep 3: slow (>20% velocity loss) AND extreme wobble -> capped at 300%, danger_flag = True
-        {"conc_sec": 1.45, "ecc_sec": 0.95, "trunk_lean_deg": 23.0, "forearm_deg": 16.0, "lockout_deg": 150.0, "asym_pct": 14.0, "flare_deg": 85.0, "wobble_amp": 0.120},
+        {"conc_sec": 1.45, "ecc_sec": 0.95, "trunk_lean_deg": 26.0, "forearm_deg": 16.0, "lockout_deg": 150.0, "asym_pct": 14.0, "flare_deg": 85.0, "wobble_amp": 0.120},
     ]
     views, dur = synthesize_ohp_multiview_landmarks(
         specs, fps=15, side_offset_sec=0.33, top_offset_sec=-0.20
@@ -195,6 +195,135 @@ def test_watch_cue_and_cv_guardrails():
     assert guarded.rep_count == 5
     assert guarded.safety.failure_risk is True
     assert guarded.findings[0].timestamp_sec == 12.5
+
+
+def test_15_shoulder_press_fault_matrix_and_rubric():
+    from gemini_engine import build_system_instruction
+
+    ohp = FORM_RULES["ohp"]
+    fault_nums = {r.fault_number for r in ohp.rules}
+    assert fault_nums == set(range(1, 16)), f"Expected all 15 canonical OHP faults, got {fault_nums}"
+
+    rule_map = {r.key: r for r in ohp.rules}
+    assert rule_map["trunk_lean_deg"].green_limit == 14.0
+    assert rule_map["trunk_lean_deg"].amber_limit == 22.0
+    assert rule_map["weight_tilt_deg"].green_limit == 6.0
+    assert rule_map["weight_tilt_deg"].amber_limit == 12.0
+    assert rule_map["forearm_outward_deg"].green_limit == 16.0
+    assert rule_map["forearm_outward_deg"].amber_limit == 26.0
+    assert rule_map["wrists_bent_back"].detection_owner == "gemini_visual_primary"
+    assert rule_map["wrists_bent_back"].direction == "visual_only"
+
+    sys_prompt = build_system_instruction(ohp)
+    assert "#15 Wrists Bent Back" in sys_prompt
+    assert "dorsal wrist crease" in sys_prompt
+
+
+def test_side_view_occluded_far_limb_never_snaps_to_zero():
+    """Verifies an occluded far-side limb (vis < 0.25) falls back to its near-side twin instead of (0, 0)."""
+    specs = [
+        {"conc_sec": 0.85, "ecc_sec": 0.90, "trunk_lean_deg": 7.0, "forearm_deg": 5.0, "lockout_deg": 170.0, "asym_pct": 2.0, "flare_deg": 45.0, "wobble_amp": 0.002},
+        {"conc_sec": 0.85, "ecc_sec": 0.90, "trunk_lean_deg": 8.0, "forearm_deg": 5.0, "lockout_deg": 169.0, "asym_pct": 2.0, "flare_deg": 45.0, "wobble_amp": 0.002},
+    ]
+    views, dur = synthesize_ohp_multiview_landmarks(specs, fps=15, side_offset_sec=0.0, top_offset_sec=0.0)
+    # Hide entire far-side right limb on side view (vis=0.05, raw coords at 0.0)
+    for frame in views["side"]:
+        for far_idx in (12, 14, 16, 24, 26, 28):
+            frame["landmarks"][far_idx]["x"] = 0.0
+            frame["landmarks"][far_idx]["y"] = 0.0
+            frame["landmarks"][far_idx]["v"] = 0.05
+
+    detections = {
+        ang: {"angle": ang, "fps": 15.0, "frame_count": len(frames), "duration_sec": dur, "frames": frames}
+        for ang, frames in views.items()
+    }
+    res = analyse_multiview(detections, lift_override="ohp", set_number=1, target_reps=2)
+    side_coords = res["kinematics_by_angle"]["side"]["coords"]
+    # Occluded right wrist (16) must stay on the body (~0.4-0.6), NEVER snapped to 0.0!
+    assert float(np.min(side_coords[16, :, 0])) > 0.25
+    assert float(np.min(side_coords[16, :, 1])) > 0.05
+    # Tracking quality must report occluded right arm for Gemini to vet
+    occluded = res["telemetry"]["tracking_quality"]["side"]["occluded_joints"]
+    assert "right_elbow" in occluded and "right_wrist" in occluded
+
+
+def test_gemini_primary_vetting_rubric_and_zero_rep_rescue():
+    from gemini_engine import build_system_instruction
+
+    sys_prompt = build_system_instruction(FORM_RULES["ohp"])
+    assert "GEMINI IS PRIMARY, CV IS COMPLEMENTARY" in sys_prompt
+    assert "FACT-CHECK & VET THE PLOTTED CV SKELETON LINES" in sys_prompt
+
+    # When CV detects 0 reps due to heavy occlusion, Gemini's visually verified rep count rescues it
+    draft_analysis = FormAnalysis(
+        set_number=1,
+        detected_lift="ohp",
+        detected_equipment="Seated Dumbbell Shoulder Press",
+        rep_count=6,
+        overall_score=84,
+        summary_text="Visually counted 6 clean reps.",
+        cv_tracking_confidence="low",
+        cv_vetting_notes="Side skeleton occluded; visually verified all 6 reps directly from video.",
+        findings=[],
+        safety=SafetyReport(),
+        next_set_watch_cue=WatchCue(headline="Ribs down", cue_text="Keep ribs down on lockout."),
+    )
+    guarded = apply_cv_guardrails(draft_analysis, {"rep_count": 0}, duration_sec=14.0)
+    assert guarded.rep_count == 6
+
+
+def test_anti_false_alarm_filters_jitter_occlusion_and_cap():
+    """
+    Regression test for all 4 CV anti-false-alarm fixes:
+    1) Setup tilt at 0.1s before rep liftoff is NOT flagged.
+    2) Single-frame MediaPipe jitter spike during a rep is filtered out.
+    3) Side camera with occluded arm (vis < 0.60) and bogus 75° lockout is excluded.
+    4) Surfaced faults per set are capped to Top 3.
+    """
+    specs = [
+        {"conc_sec": 0.90, "ecc_sec": 0.90, "trunk_lean_deg": 6.0, "forearm_deg": 4.0, "lockout_deg": 170.0, "asym_pct": 2.0, "flare_deg": 45.0, "wobble_amp": 0.002},
+        {"conc_sec": 0.90, "ecc_sec": 0.90, "trunk_lean_deg": 6.5, "forearm_deg": 4.5, "lockout_deg": 169.0, "asym_pct": 2.0, "flare_deg": 46.0, "wobble_amp": 0.002},
+    ]
+    views, dur = synthesize_ohp_multiview_landmarks(specs, fps=15, side_offset_sec=0.0, top_offset_sec=0.0)
+
+    # Inject huge setup flare at t=0.0..0.2s (frames 0..2) on front camera -> must NOT fire!
+    for f_i in range(3):
+        views["front"][f_i]["landmarks"][15]["x"] = 0.15
+        views["front"][f_i]["landmarks"][16]["x"] = 0.85
+
+    # Inject a 1-frame MediaPipe wrist glitch mid-Rep 1 (frame 15) -> must be rejected by median+sustained gate!
+    views["front"][15]["landmarks"][15]["x"] = 0.12
+    views["front"][15]["landmarks"][15]["y"] = 0.10
+
+    # Corrupt SIDE camera elbows/wrists with low visibility (vis=0.35 < 0.60) & bogus bent angle -> must be excluded!
+    for frame in views["side"]:
+        for idx in (13, 14, 15, 16):
+            frame["landmarks"][idx]["v"] = 0.35
+            frame["landmarks"][idx]["x"] = 0.72
+            frame["landmarks"][idx]["y"] = 0.55
+
+    detections = {
+        ang: {"angle": ang, "fps": 15.0, "frame_count": len(frames), "duration_sec": dur, "frames": frames}
+        for ang, frames in views.items()
+    }
+    res = analyse_multiview(detections, lift_override="ohp", set_number=1, target_reps=2)
+    tel = res["telemetry"]
+    flagged = [f for f in tel["findings"] if f["severity"] in ("red", "amber")]
+    assert len(flagged) == 0, f"Clean set with setup/jitter/occluded side should have 0 false alarms, got: {flagged}"
+
+    # Verify top-3 fault cap on a multi-fault set (5+ simultaneous faults -> at most 3 surfaced)
+    bad_specs = [
+        {"conc_sec": 0.80, "ecc_sec": 0.90, "trunk_lean_deg": 28.0, "forearm_deg": 32.0, "lockout_deg": 135.0, "asym_pct": 18.0, "flare_deg": 88.0, "wobble_amp": 0.002},
+        {"conc_sec": 1.35, "ecc_sec": 0.90, "trunk_lean_deg": 30.0, "forearm_deg": 34.0, "lockout_deg": 132.0, "asym_pct": 20.0, "flare_deg": 89.0, "wobble_amp": 0.040},
+    ]
+    bad_views, bad_dur = synthesize_ohp_multiview_landmarks(bad_specs, fps=15, side_offset_sec=0.0, top_offset_sec=0.0)
+    bad_dets = {
+        ang: {"angle": ang, "fps": 15.0, "frame_count": len(frames), "duration_sec": bad_dur, "frames": frames}
+        for ang, frames in bad_views.items()
+    }
+    bad_tel = analyse_multiview(bad_dets, lift_override="ohp", set_number=1)["telemetry"]
+    bad_flagged = [f for f in bad_tel["findings"] if f["severity"] in ("red", "amber")]
+    assert 1 <= len(bad_flagged) <= 3
 
 
 def test_golden_set_1_end_to_end_pipeline(tmp_path: Path):

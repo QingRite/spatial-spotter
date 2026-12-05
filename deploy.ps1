@@ -2,8 +2,8 @@ param(
     [string]$ProjectId = "",
     [string]$ServiceName = "smart-rack",
     [string]$Region = "asia-southeast1",
-    [string]$GeminiModel = "gemini-2.5-flash",
-    [string]$GeminiFallbackModels = "gemini-2.5-pro,gemini-2.0-flash",
+    [string]$GeminiModel = "gemini-3.8-flash",
+    [string]$GeminiFallbackModels = "gemini-4-hydrogen,gemini-3.5-flash-lite",
     [string]$NtfyTopic = ""
 )
 

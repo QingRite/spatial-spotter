@@ -98,6 +98,7 @@ def _load_all_frames(video_path: Path) -> list[np.ndarray]:
 def _draw_skeleton_and_hud(
     frame: np.ndarray,
     coords_frame: np.ndarray,
+    vis_frame: np.ndarray,
     angle: str,
     t_master: float,
     offset_sec: float,
@@ -113,15 +114,25 @@ def _draw_skeleton_and_hud(
     # BGR colors: Lime (#B8FF00 -> (0, 255, 184)), Amber (#F59E0B -> (11, 158, 245)), Red (#EF4444 -> (68, 68, 239))
     bone_color = (68, 68, 239) if has_red else ((11, 158, 245) if has_amber else (0, 255, 184))
 
-    # Draw bones
+    def _joint_visible(idx: int) -> bool:
+        if float(vis_frame[idx]) < 0.25:
+            return False
+        x_n, y_n = float(coords_frame[idx, 0]), float(coords_frame[idx, 1])
+        return 0.01 <= x_n <= 0.99 and 0.01 <= y_n <= 0.99
+
+    # Draw bones only when both endpoints are genuinely visible (eliminates stray lines to (0, 0))
     for i_a, i_b in POSE_BONES:
+        if not (_joint_visible(i_a) and _joint_visible(i_b)):
+            continue
         pt_a = (int(round(coords_frame[i_a, 0] * w)), int(round(coords_frame[i_a, 1] * h)))
         pt_b = (int(round(coords_frame[i_b, 0] * w)), int(round(coords_frame[i_b, 1] * h)))
         cv2.line(canvas, pt_a, pt_b, (15, 20, 28), 6, cv2.LINE_AA)
         cv2.line(canvas, pt_a, pt_b, bone_color, 3, cv2.LINE_AA)
 
-    # Draw joints
+    # Draw visible joints
     for idx in (0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28):
+        if not _joint_visible(idx):
+            continue
         pt = (int(round(coords_frame[idx, 0] * w)), int(round(coords_frame[idx, 1] * h)))
         cv2.circle(canvas, pt, 6, (15, 20, 28), -1, cv2.LINE_AA)
         cv2.circle(canvas, pt, 4, (255, 255, 255) if idx in (15, 16) else bone_color, -1, cv2.LINE_AA)
@@ -324,7 +335,9 @@ def render_multiview_outputs(
                 ang_fps = float(detections[ang]["fps"])
                 s_idx = int(np.clip(round((t_m - offset_sec) * ang_fps), 0, len(frames) - 1))
 
-                coords_s = kin_by_angle[ang]["coords"][:, min(s_idx, kin_by_angle[ang]["frame_count"] - 1), :]
+                f_idx_clamped = min(s_idx, kin_by_angle[ang]["frame_count"] - 1)
+                coords_s = kin_by_angle[ang]["coords"][:, f_idx_clamped, :]
+                vis_s = kin_by_angle[ang]["vis"][:, f_idx_clamped]
                 snap = {
                     k: float(arr[m_idx]) for k, arr in aligned_metrics[ang].items()
                 }
@@ -342,6 +355,7 @@ def render_multiview_outputs(
                 ann_bgr = _draw_skeleton_and_hud(
                     frames[s_idx],
                     coords_s,
+                    vis_s,
                     ang,
                     t_m,
                     offset_sec,
@@ -357,9 +371,17 @@ def render_multiview_outputs(
 
                 def _quad_or_placeholder(target_ang: str) -> np.ndarray:
                     if target_ang in rendered_views:
-                        return cv2.resize(
-                            rendered_views[target_ang], (quad_w, quad_h), interpolation=cv2.INTER_AREA
-                        )
+                        src = rendered_views[target_ang]
+                        sh, sw = src.shape[:2]
+                        scale = min(quad_w / max(1, sw), quad_h / max(1, sh))
+                        nw = max(2, int(round(sw * scale)))
+                        nh = max(2, int(round(sh * scale)))
+                        resized = cv2.resize(src, (nw, nh), interpolation=cv2.INTER_AREA)
+                        canvas_q = np.full((quad_h, quad_w, 3), (10, 12, 16), dtype=np.uint8)
+                        x0 = (quad_w - nw) // 2
+                        y0 = (quad_h - nh) // 2
+                        canvas_q[y0 : y0 + nh, x0 : x0 + nw] = resized
+                        return canvas_q
                     ph = np.full((quad_h, quad_w, 3), (12, 15, 20), dtype=np.uint8)
                     cv2.putText(
                         ph,

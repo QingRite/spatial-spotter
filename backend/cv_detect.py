@@ -111,6 +111,8 @@ def normalize_video_cfr(
         "libx264",
         "-preset",
         "veryfast",
+        "-g",
+        str(target_fps),
         "-crf",
         "23",
         "-pix_fmt",
@@ -179,7 +181,10 @@ def _detect_pose_worker(task: dict[str, Any]) -> dict[str, Any]:
         from mediapipe.tasks import python as mp_python
         from mediapipe.tasks.python import vision as mp_vision
 
-        base_options = mp_python.BaseOptions(model_asset_path=str(model_path))
+        base_options = mp_python.BaseOptions(
+            model_asset_path=str(model_path),
+            delegate=mp_python.BaseOptions.Delegate.CPU,
+        )
         options = mp_vision.PoseLandmarkerOptions(
             base_options=base_options,
             running_mode=mp_vision.RunningMode.VIDEO,

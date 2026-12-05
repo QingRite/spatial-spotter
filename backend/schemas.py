@@ -44,6 +44,14 @@ class FaultFinding(BaseModel):
         default=None,
         description="Rule metric key from form_rules.py (e.g. 'trunk_lean_deg').",
     )
+    fault_number: Optional[int] = Field(
+        default=None,
+        description="Canonical fault number (1-15 for Shoulder Press), if applicable.",
+    )
+    detection_owner: Optional[str] = Field(
+        default=None,
+        description="Detection owner: 'cv_and_gemini', 'gemini_plus_cv_proxy', or 'gemini_visual_primary'.",
+    )
     measured_value: Optional[str] = Field(
         default=None,
         description="Formatted CV measurement (e.g. '21.4°' or '14.2%').",
@@ -121,13 +129,26 @@ class ProofComparison(BaseModel):
 
 
 class GeminiFormDraft(BaseModel):
-    """Schema passed directly to Gemini structured JSON output."""
+    """Schema passed directly to Gemini structured JSON output (Gemini is primary form judge)."""
 
     detected_lift: LiftType
     detected_equipment: str
+    rep_count: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Visually verified rep count (used if CV missed reps due to severe occlusion).",
+    )
     overall_score: int = Field(ge=0, le=100)
     summary_text: str
     vs_previous_set: Optional[str] = None
+    cv_tracking_confidence: Literal["high", "medium", "low"] = Field(
+        default="high",
+        description="Visual verdict on how accurately the plotted CV skeleton joints tracked the lifter's real limbs.",
+    )
+    cv_vetting_notes: Optional[str] = Field(
+        default=None,
+        description="Concise 1-2 sentence fact-check of the plotted CV skeleton lines, noting any false-positive CV faults overruled or visual faults added.",
+    )
     findings: list[FaultFinding]
     safety_summary: str
     next_set_watch_cue: WatchCue
@@ -144,6 +165,8 @@ class FormAnalysis(BaseModel):
     overall_score: int = Field(ge=0, le=100)
     summary_text: str
     vs_previous_set: Optional[str] = None
+    cv_tracking_confidence: Literal["high", "medium", "low"] = "high"
+    cv_vetting_notes: Optional[str] = None
     findings: list[FaultFinding] = Field(default_factory=list)
     safety: SafetyReport
     next_set_watch_cue: WatchCue
@@ -189,6 +212,9 @@ def apply_cv_guardrails(
     3. Clamp watch cue to <=4-word headline and <=12-word cue_text.
     """
     cv_rep_count = int(cv_telemetry.get("rep_count", analysis.rep_count))
+    # Preserve deterministic CV rep count when CV detected reps; if CV returned 0 due to
+    # heavy occlusion, allow Gemini's visually verified rep count to rescue it.
+    final_rep_count = cv_rep_count if cv_rep_count > 0 else max(0, int(analysis.rep_count))
     cv_safety_raw = cv_telemetry.get("safety")
 
     if cv_safety_raw:
@@ -217,7 +243,7 @@ def apply_cv_guardrails(
 
     return analysis.model_copy(
         update={
-            "rep_count": cv_rep_count,
+            "rep_count": final_rep_count,
             "safety": cv_safety,
             "findings": clamped_findings,
             "next_set_watch_cue": clamp_watch_cue(analysis.next_set_watch_cue),

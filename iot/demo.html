@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spatial Spotter · Tier 3 IoT Thermal Wake-Up Pod Demo</title>
+  <style>
+    :root {
+      --bg: #090b0e;
+      --card: #11151c;
+      --elevated: #181e29;
+      --border: #242d3d;
+      --lime: #b8ff00;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      padding: 20px 16px 40px;
+    }
+
+    .wrap {
+      max-width: 1060px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      background: var(--lime);
+      box-shadow: 0 0 12px var(--lime);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .sub {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      transition: all 0.15s ease;
+    }
+
+    .badge.active {
+      background: rgba(184, 255, 0, 0.14);
+      border-color: var(--lime);
+      color: var(--lime);
+      box-shadow: 0 0 18px rgba(184, 255, 0, 0.18);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #475569;
+    }
+
+    .badge.active .dot {
+      background: var(--lime);
+      box-shadow: 0 0 8px var(--lime);
+    }
+
+    .alert {
+      display: none;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(120, 53, 15, 0.35);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      font-size: 12px;
+    }
+
+    .alert.show { display: flex; }
+
+    .alert-title {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: #fcd34d;
+      margin: 0 0 2px;
+    }
+
+    .alert-detail {
+      margin: 0;
+      color: #fde68a;
+      opacity: 0.85;
+    }
+
+    .wake-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(184, 255, 0, 0.12);
+      border: 1px solid rgba(184, 255, 0, 0.55);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--lime);
+    }
+
+    .wake-banner.show { display: flex; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      color: var(--text);
+      padding: 8px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+
+    button:hover { border-color: rgba(184, 255, 0, 0.65); }
+
+    button.primary {
+      background: var(--lime);
+      color: #090b0e;
+      border-color: var(--lime);
+    }
+
+    button.primary:hover { background: #a6e600; }
+
+    button.mock-on {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: var(--amber);
+      color: #fcd34d;
+    }
+
+    button.danger {
+      margin-left: auto;
+      background: var(--bg);
+      color: var(--muted);
+    }
+
+    button.danger:hover {
+      border-color: rgba(239, 68, 68, 0.6);
+      color: #fca5a5;
+    }
+
+    .grid-layout {
+      display: grid;
+      grid-template-columns: minmax(280px, 1fr) minmax(300px, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 820px) {
+      .grid-layout { grid-template-columns: 1fr; }
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .heatmap-shell {
+      position: relative;
+      width: 100%;
+      max-width: 390px;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .heatmap-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      gap: 4px;
+      width: 100%;
+      height: 100%;
+    }
+
+    .cell {
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      transition: background-color 0.08s linear;
+      cursor: crosshair;
+    }
+
+    .cell.peak {
+      outline: 2px solid rgba(255, 255, 255, 0.92);
+      outline-offset: -1px;
+    }
+
+    .ble-overlay {
+      display: none;
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(9, 11, 14, 0.88);
+      border: 1px solid var(--border);
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #fcd34d;
+      pointer-events: none;
+    }
+
+    .ble-overlay.show { display: block; }
+
+    .legend {
+      max-width: 390px;
+      margin: 10px auto 0;
+    }
+
+    .legend-bar {
+      height: 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: linear-gradient(
+        90deg,
+        #0b1120 0%,
+        #1e2d4e 22%,
+        #be6e14 48%,
+        #f59e0b 70%,
+        #b8ff00 90%,
+        #f0ff96 100%
+      );
+    }
+
+    .legend-labels {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .stat-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-val {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .oled-panel {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .oled-frame {
+      display: flex;
+      justify-content: center;
+      padding: 8px;
+      background: #05070a;
+      border-radius: 10px;
+      border: 1px solid #1e2636;
+    }
+
+    #oledCanvas {
+      width: 288px;
+      height: 192px;
+      image-rendering: pixelated;
+      border-radius: 4px;
+      border: 2px solid #2b364a;
+    }
+
+    .state-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .state-row button {
+      padding: 7px 6px;
+      font-size: 11px;
+    }
+
+    .state-row button.st-ready { background: var(--lime); color: #090b0e; border-color: var(--lime); }
+    .state-row button.st-rec { background: var(--red); color: #fff; border-color: #f87171; }
+    .state-row button.st-analyze { background: var(--amber); color: #090b0e; border-color: #fbbf24; }
+    .state-row button.st-idle { background: #64748b; color: #fff; border-color: #94a3b8; }
+
+    .cue-form {
+      display: flex;
+      gap: 8px;
+    }
+
+    .cue-form input {
+      flex: 1;
+      min-width: 0;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 8px 10px;
+      outline: none;
+    }
+
+    .cue-form input:focus { border-color: var(--lime); }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .presets button {
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .presets button:hover { color: var(--lime); }
+
+    .log-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #cbd5e1;
+      max-height: 150px;
+      overflow-y: auto;
+      line-height: 1.5;
+    }
+
+    .log-line { white-space: pre-wrap; word-break: break-all; }
+    .log-tx { color: var(--lime); }
+    .log-warn { color: #fcd34d; }
+    .log-rx { color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Top Header & Transport Bar -->
+    <div class="card">
+      <div class="header">
+        <div class="brand">
+          <div class="brand-dot"></div>
+          <div>
+            <h1>SPATIAL SPOTTER · Tier 3 IoT Thermal Wake-Up Pod</h1>
+            <p class="sub">
+              TinyScreen+ (ASM2022) · BLE TinyShield (ASD2116, ≤20 B) · Wireling P1 AMG8833 (8×8 IR)
+            </p>
+          </div>
+        </div>
+        <div id="presenceBadge" class="badge">
+          <span class="dot"></span>
+          <span id="presenceLabel">FOV CLEAR</span>
+        </div>
+      </div>
+
+      <div id="unavailableAlert" class="alert" role="status" style="margin-top: 12px;">
+        <div>
+          <p class="alert-title" id="unavailableTitle">IoT unavailable — continuing with manual dashboard controls.</p>
+          <p class="alert-detail" id="unavailableDetail"></p>
+        </div>
+        <button id="dismissAlertBtn" type="button" style="padding: 4px 8px; font-size: 11px;">Dismiss</button>
+      </div>
+
+      <div id="wakeBanner" class="wake-banner" style="margin-top: 12px;">
+        <span id="wakeBannerText">AUTO-WAKE TRIGGERED: Lifter detected in thermal FOV → ready to navigate to /record</span>
+        <span id="wakeCountLabel">Wakes: 0</span>
+      </div>
+
+      <div class="toolbar" style="margin-top: 14px;">
+        <button id="btnSerial" type="button">Connect Web Serial (115200)</button>
+        <button id="btnBle" type="button">Connect Web Bluetooth (BLE ≤20B)</button>
+        <button id="btnMock" type="button" style="border-color: rgba(184,255,0,0.45); color: #b8ff00;">
+          Simulate Presence / Mock Thermal Blob
+        </button>
+        <button id="btnDisconnect" type="button" class="danger" style="display: none;">Disconnect</button>
+      </div>
+    </div>
+
+    <!-- Main Split Panel -->
+    <div class="card grid-layout">
+      <!-- Left: Interactive 8x8 Thermal Heatmap -->
+      <div>
+        <div class="section-head">
+          <span id="gridTitle">8×8 IR THERMAL HEATMAP · Drag in Mock Mode</span>
+          <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+            <input id="toggleLabels" type="checkbox" checked style="accent-color: #b8ff00;" />
+            <span>°C labels</span>
+          </label>
+        </div>
+
+        <div class="heatmap-shell" id="heatmapShell">
+          <div class="heatmap-grid" id="heatmapGrid"></div>
+          <div class="ble-overlay" id="bleOverlay">BLE ≤20 B compact stream</div>
+        </div>
+
+        <div class="legend">
+          <div class="legend-bar"></div>
+          <div class="legend-labels">
+            <span id="legendCool">Cool (25.8°C)</span>
+            <span id="legendHover">+3.0°C wake</span>
+            <span id="legendHot" style="color: #b8ff00;">Hot (25.8°C)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live Stats + TinyScreen+ 96x64 OLED Preview + Inbound Commands -->
+      <div>
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-label">Peak max_c</div>
+            <div class="stat-val" id="statMax">25.8°C</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Ambient amb_c</div>
+            <div class="stat-val" id="statAmb" style="color: #cbd5e1;">25.8°C</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">ΔT / Warm Px</div>
+            <div class="stat-val" id="statDelta" style="color: #94a3b8;">+0.0° · 0</div>
+          </div>
+        </div>
+
+        <div class="oled-panel">
+          <div class="section-head" style="margin-bottom: 0;">
+            <span>TINYSCREEN+ 96×64 OLED LIVE PREVIEW</span>
+            <span id="bleByteMeta">BLE: 14 B (1× ≤20B)</span>
+          </div>
+
+          <div class="oled-frame">
+            <canvas id="oledCanvas" width="96" height="64"></canvas>
+          </div>
+
+          <div class="state-row" id="stateButtons">
+            <button type="button" data-state="IDLE">IDLE</button>
+            <button type="button" data-state="READY" class="st-ready">READY</button>
+            <button type="button" data-state="REC">REC</button>
+            <button type="button" data-state="ANALYZE">ANALYZE</button>
+          </div>
+
+          <form class="cue-form" id="cueForm">
+            <input
+              id="cueInput"
+              type="text"
+              maxlength="40"
+              value="Ribs down"
+              placeholder="CUE headline (e.g. Ribs down)"
+            />
+            <button type="submit" class="primary">Push Cue</button>
+          </form>
+
+          <div class="presets">
+            <button type="button" data-cue="Ribs down">Ribs down</button>
+            <button type="button" data-cue="Elbows 30 deg">Elbows 30 deg</button>
+            <button type="button" data-cue="Lockout stack">Lockout stack</button>
+            <button type="button" data-cue="Slow eccentric">Slow eccentric</button>
+            <button type="button" data-cue="">Clear Cue</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Wire Protocol Console -->
+    <div class="card">
+      <div class="section-head">
+        <span>WIRE PROTOCOL CONSOLE · SerialUSB (115200 JSON) &amp; BLE UART (≤20 B ASCII)</span>
+        <button id="btnClearLog" type="button" style="padding: 3px 8px; font-size: 10px;">Clear log</button>
+      </div>
+      <div id="logBox" class="log-box"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const NUS_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+      const NUS_RX_CHAR_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+      const NUS_TX_CHAR_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+      const BLE_MAX_BYTES = 20;
+
+      const state = {
+        transport: null, // 'serial' | 'bluetooth' | 'mock' | null
+        deviceName: '',
+        podState: 'READY',
+        activeCue: 'Ribs down',
+        presence: false,
+        lastPresence: false,
+        lastWakeMs: 0,
+        wakeCount: 0,
+        maxC: 25.8,
+        ambC: 25.8,
+        warmPx: 0,
+        grid: Array(64).fill(25.8),
+        isBleCompact: false,
+        showLabels: true,
+        // Mock blob state
+        mockTimer: null,
+        mockPresence: false,
+        mockCx: 3.5,
+        mockCy: 3.6,
+        mockPhase: 0,
+        dragging: false,
+        // Serial handles
+        serialPort: null,
+        serialReader: null,
+        serialWriter: null,
+        serialStop: false,
+        serialBuf: '',
+        // BLE handles
+        bleDevice: null,
+        bleRx: null,
+        bleTx: null,
+        bleBuf: '',
+        bleQueue: Promise.resolve(),
+      };
+
+      // DOM refs
+      const els = {
+        presenceBadge: document.getElementById('presenceBadge'),
+        presenceLabel: document.getElementById('presenceLabel'),
+        alert: document.getElementById('unavailableAlert'),
+        alertTitle: document.getElementById('unavailableTitle'),
+        alertDetail: document.getElementById('unavailableDetail'),
+        dismissAlert: document.getElementById('dismissAlertBtn'),
+        wakeBanner: document.getElementById('wakeBanner'),
+        wakeBannerText: document.getElementById('wakeBannerText'),
+        wakeCountLabel: document.getElementById('wakeCountLabel'),
+        btnSerial: document.getElementById('btnSerial'),
+        btnBle: document.getElementById('btnBle'),
+        btnMock: document.getElementById('btnMock'),
+        btnDisconnect: document.getElementById('btnDisconnect'),
+        gridTitle: document.getElementById('gridTitle'),
+        heatmapGrid: document.getElementById('heatmapGrid'),
+        bleOverlay: document.getElementById('bleOverlay'),
+        toggleLabels: document.getElementById('toggleLabels'),
+        legendCool: document.getElementById('legendCool'),
+        legendHover: document.getElementById('legendHover'),
+        legendHot: document.getElementById('legendHot'),
+        statMax: document.getElementById('statMax'),
+        statAmb: document.getElementById('statAmb'),
+        statDelta: document.getElementById('statDelta'),
+        bleByteMeta: document.getElementById('bleByteMeta'),
+        oledCanvas: document.getElementById('oledCanvas'),
+        stateButtons: document.getElementById('stateButtons'),
+        cueForm: document.getElementById('cueForm'),
+        cueInput: document.getElementById('cueInput'),
+        logBox: document.getElementById('logBox'),
+        btnClearLog: document.getElementById('btnClearLog'),
+      };
+
+      const oledCtx = els.oledCanvas.getContext('2d');
+      const cellEls = [];
+
+      // Build 8x8 heatmap DOM once
+      for (let i = 0; i < 64; i++) {
+        const div = document.createElement('div');
+        div.className = 'cell';
+        div.dataset.idx = String(i);
+        div.addEventListener('pointerdown', (e) => {
+          state.dragging = true;
+          moveMockBlob(i, true);
+        });
+        div.addEventListener('pointerenter', () => {
+          const t = state.grid[i];
+          els.legendHover.textContent = `Px [${i % 8},${Math.floor(i / 8)}]: ${t.toFixed(1)}°C`;
+          if (state.dragging) moveMockBlob(i, false);
+        });
+        div.addEventListener('pointerleave', () => {
+          els.legendHover.textContent = '+3.0°C wake';
+        });
+        els.heatmapGrid.appendChild(div);
+        cellEls.push(div);
+      }
+
+      window.addEventListener('pointerup', () => { state.dragging = false; });
+
+      function logLine(text, kind = 'rx') {
+        const div = document.createElement('div');
+        div.className = `log-line log-${kind}`;
+        const ts = new Date().toLocaleTimeString();
+        div.textContent = `[${ts}] ${text}`;
+        els.logBox.appendChild(div);
+        while (els.logBox.children.length > 60) {
+          els.logBox.removeChild(els.logBox.firstChild);
+        }
+        els.logBox.scrollTop = els.logBox.scrollHeight;
+      }
+
+      function showUnavailable(detail) {
+        els.alertTitle.textContent = 'IoT unavailable — continuing with manual dashboard controls.';
+        els.alertDetail.textContent = detail || '';
+        els.alert.classList.add('show');
+        logLine(`WARN IoT unavailable${detail ? ' (' + detail + ')' : ''}`, 'warn');
+      }
+
+      function hideUnavailable() {
+        els.alert.classList.remove('show');
+      }
+
+      function sanitizeCue(text) {
+        return String(text || '')
+          .replace(/[\r\n\t]+/g, ' ')
+          .replace(/[^\x20-\x7E]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 40);
+      }
+
+      function chunkBle(payload) {
+        const bytes = new TextEncoder().encode(payload);
+        const chunks = [];
+        for (let i = 0; i < bytes.length; i += BLE_MAX_BYTES) {
+          chunks.push(bytes.slice(i, i + BLE_MAX_BYTES));
+        }
+        return chunks;
+      }
+
+      function thermalColor(tempC, ambC) {
+        const delta = tempC - ambC;
+        const stops = [
+          { d: -0.5, r: 11, g: 17, b: 32 },
+          { d: 1.2, r: 30, g: 45, b: 78 },
+          { d: 3.0, r: 190, g: 110, b: 20 },
+          { d: 5.2, r: 245, g: 158, b: 11 },
+          { d: 7.4, r: 184, g: 255, b: 0 },
+          { d: 9.5, r: 240, g: 255, b: 150 },
+        ];
+        if (delta <= stops[0].d) return '#0b1120';
+        if (delta >= stops[stops.length - 1].d) return '#f0ff96';
+        for (let i = 0; i < stops.length - 1; i++) {
+          const a = stops[i], b = stops[i + 1];
+          if (delta >= a.d && delta <= b.d) {
+            const t = (delta - a.d) / (b.d - a.d);
+            const r = Math.round(a.r + (b.r - a.r) * t);
+            const g = Math.round(a.g + (b.g - a.g) * t);
+            const bl = Math.round(a.b + (b.b - a.b) * t);
+            return '#' + [r, g, bl].map((v) => v.toString(16).padStart(2, '0')).join('');
+          }
+        }
+        return '#0b1120';
+      }
+
+      function parseLine(raw, transport) {
+        const line = String(raw || '').trim();
+        if (!line) return null;
+        if (line.startsWith('{') && line.endsWith('}')) {
+          try {
+            const obj = JSON.parse(line);
+            const grid = Array.isArray(obj.grid) && obj.grid.length === 64
+              ? obj.grid.map((n) => Math.round(Number(n) * 10) / 10)
+              : null;
+            const amb = typeof obj.amb_c === 'number' ? obj.amb_c : 25.8;
+            const max = typeof obj.max_c === 'number' ? obj.max_c : amb;
+            const warm = typeof obj.warm_px === 'number'
+              ? obj.warm_px
+              : (grid ? grid.filter((t) => t - amb >= 3.0).length : 0);
+            const pres = typeof obj.presence === 'boolean'
+              ? obj.presence
+              : (max - amb >= 3.0 && warm >= 3);
+            return { presence: pres, max_c: max, amb_c: amb, warm_px: warm, grid, transport };
+          } catch {
+            return null;
+          }
+        }
+        const m = /^P:([01]),M:(-?\d+(?:\.\d+)?),A:(-?\d+(?:\.\d+)?)$/i.exec(line);
+        if (m) {
+          const pres = m[1] === '1';
+          const max = Number(m[2]);
+          const amb = Number(m[3]);
+          return { presence: pres, max_c: max, amb_c: amb, warm_px: pres ? 6 : 0, grid: null, transport };
+        }
+        return null;
+      }
+
+      function applyFrame(frame) {
+        const prev = state.lastPresence;
+        state.lastPresence = frame.presence;
+        state.presence = frame.presence;
+        state.maxC = frame.max_c;
+        state.ambC = frame.amb_c;
+        state.warmPx = frame.warm_px;
+        state.isBleCompact = frame.transport === 'bluetooth' && !frame.grid;
+
+        if (frame.grid) {
+          state.grid = frame.grid;
+        } else {
+          // Synthesize centered preview ring for compact <=20B BLE packets
+          state.grid = Array.from({ length: 64 }, (_, idx) => {
+            const col = idx % 8, row = Math.floor(idx / 8);
+            const dist = Math.hypot(col - 3.5, row - 3.5);
+            const weight = Math.exp(-(dist * dist) / 5.2);
+            return Math.round((frame.amb_c + Math.max(0, frame.max_c - frame.amb_c) * weight) * 10) / 10;
+          });
+        }
+
+        if (!prev && frame.presence) {
+          const now = Date.now();
+          if (now - state.lastWakeMs >= 3000) {
+            state.lastWakeMs = now;
+            state.wakeCount += 1;
+            els.wakeBanner.classList.add('show');
+            els.wakeCountLabel.textContent = `Wakes: ${state.wakeCount}`;
+            els.wakeBannerText.textContent =
+              `AUTO-WAKE TRIGGERED (${frame.max_c.toFixed(1)}°C peak) → Spatial Spotter wakes /record`;
+            logLine(`EVENT onPresenceWake (max=${frame.max_c.toFixed(1)}C, amb=${frame.amb_c.toFixed(1)}C)`, 'tx');
+          }
+        }
+
+        renderAll();
+      }
+
+      function renderHeatmap() {
+        let peakIdx = 0;
+        for (let i = 1; i < 64; i++) {
+          if (state.grid[i] > state.grid[peakIdx]) peakIdx = i;
+        }
+        for (let i = 0; i < 64; i++) {
+          const t = state.grid[i];
+          const el = cellEls[i];
+          el.style.backgroundColor = thermalColor(t, state.ambC);
+          el.classList.toggle('peak', state.presence && i === peakIdx);
+          if (state.showLabels) {
+            el.textContent = t.toFixed(0);
+            el.style.color = (t - state.ambC >= 3.0) ? '#090b0e' : 'rgba(226,232,240,0.72)';
+            el.style.fontWeight = (t - state.ambC >= 3.0) ? '800' : '500';
+          } else {
+            el.textContent = '';
+          }
+        }
+
+        if (state.isBleCompact) {
+          els.bleOverlay.textContent =
+            `BLE ≤20B: P:${state.presence ? 1 : 0},M:${state.maxC.toFixed(1)},A:${state.ambC.toFixed(1)}`;
+          els.bleOverlay.classList.add('show');
+        } else {
+          els.bleOverlay.classList.remove('show');
+        }
+      }
+
+      function renderOled96x64() {
+        const ctx = oledCtx;
+        const stColors = { IDLE: '#94A3B8', READY: '#B8FF00', REC: '#EF4444', ANALYZE: '#F59E0B' };
+        const stCol = stColors[state.podState] || '#B8FF00';
+
+        // Background
+        ctx.fillStyle = '#090B0E';
+        ctx.fillRect(0, 0, 96, 64);
+
+        // Header bar (96x13)
+        ctx.fillStyle = '#11151C';
+        ctx.fillRect(0, 0, 96, 13);
+        ctx.fillStyle = '#242D3D';
+        ctx.fillRect(0, 13, 96, 1);
+
+        // State pill
+        ctx.fillStyle = stCol;
+        ctx.fillRect(2, 1, 38, 11);
+        ctx.fillStyle = state.podState === 'REC' ? '#FFFFFF' : '#090B0E';
+        ctx.font = 'bold 8px monospace';
+        ctx.textBaseline = 'top';
+        ctx.fillText(state.podState.slice(0, 7), 4, 3);
+
+        // Presence dot
+        ctx.fillStyle = state.presence ? '#B8FF00' : '#475569';
+        ctx.fillRect(46, 4, 5, 5);
+
+        // Peak temp right-aligned
+        ctx.fillStyle = state.presence ? '#B8FF00' : '#F1F5F9';
+        const tempStr = `${state.maxC.toFixed(1)}C`;
+        ctx.fillText(tempStr, 94 - ctx.measureText(tempStr).width, 3);
+
+        if (state.activeCue) {
+          // Cue Mode (mirrors pod.ino drawCueScreen)
+          ctx.fillStyle = '#B8FF00';
+          ctx.fillRect(0, 16, 3, 33);
+
+          ctx.fillStyle = '#B8FF00';
+          ctx.font = state.activeCue.length <= 18 ? 'bold 11px monospace' : 'bold 9px monospace';
+          const words = state.activeCue.split(' ');
+          const lines = [];
+          let cur = '';
+          for (const w of words) {
+            const test = cur ? `${cur} ${w}` : w;
+            if (ctx.measureText(test).width > 86 && cur) {
+              lines.push(cur);
+              cur = w;
+            } else {
+              cur = test;
+            }
+          }
+          if (cur) lines.push(cur);
+          lines.slice(0, 3).forEach((ln, idx) => {
+            ctx.fillText(ln, 6, 18 + idx * 11);
+          });
+
+          // Footer telemetry bar
+          ctx.fillStyle = '#242D3D';
+          ctx.fillRect(0, 51, 96, 1);
+          ctx.fillStyle = '#11151C';
+          ctx.fillRect(0, 52, 96, 12);
+
+          ctx.font = 'bold 7px monospace';
+          ctx.fillStyle = state.presence ? '#B8FF00' : '#94A3B8';
+          ctx.fillText(state.presence ? 'FOV:IN' : 'FOV:--', 3, 55);
+
+          ctx.fillStyle = '#F59E0B';
+          ctx.fillText(`dT:${(state.maxC - state.ambC).toFixed(1)}`, 36, 55);
+
+          const tag = state.transport === 'bluetooth' ? 'BLE' : (state.transport === 'serial' ? 'USB' : 'SIM');
+          ctx.fillStyle = state.transport ? '#B8FF00' : '#64748B';
+          ctx.fillText(tag, 76, 55);
+        } else {
+          // Mini 8x8 Thermal Radar Mode (mirrors pod.ino drawThermalRadarScreen)
+          ctx.strokeStyle = '#242D3D';
+          ctx.strokeRect(2.5, 16.5, 25, 25);
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ctx.fillStyle = thermalColor(state.grid[r * 8 + c], state.ambC);
+              ctx.fillRect(3 + c * 3, 17 + r * 3, 3, 3);
+            }
+          }
+          ctx.font = 'bold 7px monospace';
+          ctx.fillStyle = state.presence ? '#B8FF00' : '#94A3B8';
+          ctx.fillText(state.presence ? 'FOV:ACTIVE' : 'FOV:CLEAR', 32, 17);
+          ctx.fillStyle = '#94A3B8';
+          ctx.fillText(`AMB ${state.ambC.toFixed(1)}C`, 32, 27);
+          ctx.fillStyle = state.warmPx >= 3 ? '#F59E0B' : '#64748B';
+          ctx.fillText(`PX:${state.warmPx}`, 32, 37);
+
+          ctx.fillStyle = '#242D3D';
+          ctx.fillRect(0, 48, 96, 1);
+          ctx.fillStyle = '#11151C';
+          ctx.fillRect(0, 49, 96, 15);
+          ctx.fillStyle = '#B8FF00';
+          ctx.fillText('SPATIAL SPOTTER', 4, 53);
+        }
+      }
+
+      function renderAll() {
+        const delta = Math.max(0, state.maxC - state.ambC);
+        els.presenceBadge.classList.toggle('active', state.presence);
+        els.presenceLabel.textContent = state.presence ? 'FOV PRESENCE · WAKE' : 'FOV CLEAR';
+
+        els.statMax.textContent = `${state.maxC.toFixed(1)}°C`;
+        els.statMax.style.color = state.presence ? '#b8ff00' : '#f1f5f9';
+        els.statAmb.textContent = `${state.ambC.toFixed(1)}°C`;
+        els.statDelta.textContent = `+${delta.toFixed(1)}° · ${state.warmPx}`;
+        els.statDelta.style.color = delta >= 3.0 ? '#f59e0b' : '#94a3b8';
+
+        els.legendCool.textContent = `Cool (${state.ambC.toFixed(1)}°C)`;
+        els.legendHot.textContent = `Hot (${state.maxC.toFixed(1)}°C)`;
+
+        els.btnSerial.classList.toggle('primary', state.transport === 'serial');
+        els.btnBle.classList.toggle('primary', state.transport === 'bluetooth');
+        els.btnMock.classList.toggle('mock-on', state.transport === 'mock' && state.mockPresence);
+        els.btnMock.textContent = (state.transport === 'mock' && state.mockPresence)
+          ? 'Mock Thermal Blob: ACTIVE (Click to Clear)'
+          : 'Simulate Presence / Mock Thermal Blob';
+        els.btnDisconnect.style.display = state.transport ? 'inline-block' : 'none';
+
+        els.gridTitle.textContent = state.transport === 'mock'
+          ? '8×8 IR THERMAL HEATMAP · Mock Mode (Click/drag blob)'
+          : state.transport === 'serial'
+          ? '8×8 IR THERMAL HEATMAP · Live USB Serial (115200)'
+          : state.transport === 'bluetooth'
+          ? '8×8 IR THERMAL HEATMAP · Live BLE UART (≤20 B)'
+          : '8×8 IR THERMAL HEATMAP · Disconnected';
+
+        updateCueByteMeta();
+        renderHeatmap();
+        renderOled96x64();
+      }
+
+      function updateCueByteMeta() {
+        const clean = sanitizeCue(els.cueInput.value);
+        const payload = `CUE:${clean}\n`;
+        const byteLen = new TextEncoder().encode(payload).length;
+        const chunks = chunkBle(payload).length;
+        els.bleByteMeta.textContent = `BLE: ${byteLen} B (${chunks}× ≤20B)`;
+      }
+
+      async function disconnectAll(silent = false) {
+        const was = state.transport;
+        state.transport = null;
+        state.isBleCompact = false;
+        state.mockPresence = false;
+        state.lastPresence = false;
+
+        if (state.mockTimer) {
+          clearInterval(state.mockTimer);
+          state.mockTimer = null;
+        }
+
+        state.serialStop = true;
+        if (state.serialReader) {
+          try { await state.serialReader.cancel(); } catch {}
+          try { state.serialReader.releaseLock(); } catch {}
+          state.serialReader = null;
+        }
+        if (state.serialWriter) {
+          try { await state.serialWriter.close(); } catch {}
+          try { state.serialWriter.releaseLock(); } catch {}
+          state.serialWriter = null;
+        }
+        if (state.serialPort) {
+          try { await state.serialPort.close(); } catch {}
+          state.serialPort = null;
+        }
+
+        if (state.bleDevice) {
+          try {
+            if (state.bleDevice.gatt && state.bleDevice.gatt.connected) {
+              state.bleDevice.gatt.disconnect();
+            }
+          } catch {}
+          state.bleDevice = null;
+          state.bleRx = null;
+          state.bleTx = null;
+        }
+
+        if (!silent && was) {
+          logLine(`INFO Disconnected (${was})`, 'warn');
+        }
+        renderAll();
+      }
+
+      async function sendCommand(cmd) {
+        const line = cmd.endsWith('\n') ? cmd : `${cmd}\n`;
+        logLine(`TX → ${line.trim()}`, 'tx');
+
+        if (!state.transport || state.transport === 'mock') {
+          return true;
+        }
+        if (state.transport === 'serial' && state.serialWriter) {
+          try {
+            await state.serialWriter.write(new TextEncoder().encode(line));
+            return true;
+          } catch (err) {
+            await disconnectAll(true);
+            showUnavailable(err?.message || 'Serial write failed');
+            return false;
+          }
+        }
+        if (state.transport === 'bluetooth' && state.bleRx) {
+          const chunks = chunkBle(line);
+          state.bleQueue = state.bleQueue.then(async () => {
+            for (let i = 0; i < chunks.length; i++) {
+              if (!state.bleRx || !state.bleDevice?.gatt?.connected) return;
+              try {
+                if (state.bleRx.writeValueWithoutResponse) {
+                  await state.bleRx.writeValueWithoutResponse(chunks[i]);
+                } else {
+                  await state.bleRx.writeValue(chunks[i]);
+                }
+                if (i < chunks.length - 1) {
+                  await new Promise((r) => setTimeout(r, 25));
+                }
+              } catch (err) {
+                await disconnectAll(true);
+                showUnavailable(err?.message || 'BLE write failed');
+                return;
+              }
+            }
+          });
+          await state.bleQueue;
+          return true;
+        }
+        return false;
+      }
+
+      // 1. Web Serial (115200 baud)
+      async function connectSerial() {
+        hideUnavailable();
+        if (!('serial' in navigator)) {
+          showUnavailable('Chrome Web Serial API is unavailable in this browser.');
+          return;
+        }
+        try {
+          await disconnectAll(true);
+          const port = await navigator.serial.requestPort();
+          await port.open({ baudRate: 115200 });
+          state.serialPort = port;
+          state.serialStop = false;
+          state.serialBuf = '';
+          state.transport = 'serial';
+          state.serialWriter = port.writable ? port.writable.getWriter() : null;
+          port.addEventListener('disconnect', async () => {
+            await disconnectAll(true);
+            showUnavailable('USB serial cable disconnected.');
+          });
+          logLine('INFO Connected via Web Serial (115200 baud)', 'tx');
+          renderAll();
+
+          const decoder = new TextDecoder();
+          while (!state.serialStop && port.readable && state.serialPort === port) {
+            const reader = port.readable.getReader();
+            state.serialReader = reader;
+            try {
+              while (!state.serialStop) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                state.serialBuf += decoder.decode(value, { stream: true });
+                const lines = state.serialBuf.split(/\r?\n/);
+                state.serialBuf = lines.pop() || '';
+                for (const ln of lines) {
+                  const frame = parseLine(ln, 'serial');
+                  if (frame) applyFrame(frame);
+                }
+              }
+            } catch (err) {
+              if (!state.serialStop) {
+                await disconnectAll(true);
+                showUnavailable(err?.message || 'Serial stream interrupted.');
+              }
+              break;
+            } finally {
+              try { reader.releaseLock(); } catch {}
+              state.serialReader = null;
+            }
+          }
+        } catch (err) {
+          await disconnectAll(true);
+          showUnavailable(err?.message || 'Serial permission cancelled.');
+        }
+      }
+
+      // 2. Web Bluetooth (Nordic UART <=20B)
+      async function connectBluetooth() {
+        hideUnavailable();
+        if (!('bluetooth' in navigator)) {
+          showUnavailable('Chrome Web Bluetooth API is unavailable in this browser.');
+          return;
+        }
+        try {
+          await disconnectAll(true);
+          const device = await navigator.bluetooth.requestDevice({
+            filters: [
+              { services: [NUS_SERVICE_UUID] },
+              { namePrefix: 'SpotterPod' },
+              { namePrefix: 'BlueNRG' },
+              { namePrefix: 'TinyBLE' },
+            ],
+            optionalServices: [NUS_SERVICE_UUID],
+          });
+          const server = await device.gatt.connect();
+          const service = await server.getPrimaryService(NUS_SERVICE_UUID);
+          const rx = await service.getCharacteristic(NUS_RX_CHAR_UUID);
+          const tx = await service.getCharacteristic(NUS_TX_CHAR_UUID);
+
+          state.bleDevice = device;
+          state.bleRx = rx;
+          state.bleTx = tx;
+          state.bleBuf = '';
+          state.transport = 'bluetooth';
+
+          const decoder = new TextDecoder();
+          tx.addEventListener('characteristicvaluechanged', (ev) => {
+            const dv = ev.target.value;
+            if (!dv) return;
+            const txt = decoder.decode(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
+            state.bleBuf += txt;
+            if (state.bleBuf.includes('\n') || state.bleBuf.includes('\r')) {
+              const lines = state.bleBuf.split(/\r?\n/);
+              state.bleBuf = lines.pop() || '';
+              for (const ln of lines) {
+                const frame = parseLine(ln, 'bluetooth');
+                if (frame) {
+                  logLine(`RX BLE ← ${ln.trim()}`, 'rx');
+                  applyFrame(frame);
+                }
+              }
+            } else {
+              const direct = parseLine(state.bleBuf, 'bluetooth');
+              if (direct) {
+                logLine(`RX BLE ← ${state.bleBuf.trim()}`, 'rx');
+                state.bleBuf = '';
+                applyFrame(direct);
+              }
+            }
+          });
+          await tx.startNotifications();
+
+          device.addEventListener('gattserverdisconnected', async () => {
+            await disconnectAll(true);
+            showUnavailable('BLE pod disconnected.');
+          });
+
+          logLine(`INFO Connected via Web Bluetooth (${device.name || 'SpotterPod'})`, 'tx');
+          renderAll();
+        } catch (err) {
+          await disconnectAll(true);
+          showUnavailable(err?.message || 'Bluetooth pairing cancelled.');
+        }
+      }
+
+      // 3. Mock Thermal Blob Generator
+      function tickMockFrame() {
+        state.mockPhase += 0.25;
+        const swayX = Math.sin(state.mockPhase * 0.9) * 0.35;
+        const swayY = Math.cos(state.mockPhase * 0.6) * 0.25;
+        const cx = Math.max(0.5, Math.min(6.5, state.mockCx + (state.mockPresence ? swayX : 0)));
+        const cy = Math.max(0.5, Math.min(6.5, state.mockCy + (state.mockPresence ? swayY : 0)));
+        const pulse = Math.sin(state.mockPhase * 1.4) * 0.25;
+        const baseAmb = 25.8;
+        const grid = new Array(64);
+
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const jitter = Math.sin(state.mockPhase * 2.1 + r * 1.7 + c * 2.3) * 0.18 + (Math.random() - 0.5) * 0.25;
+            let temp = baseAmb + (r - 3.5) * 0.06 + jitter;
+            if (state.mockPresence) {
+              const dxT = (c - cx) / 1.55, dyT = (r - (cy + 0.55)) / 1.95;
+              const torso = (7.8 + pulse) * Math.exp(-(dxT * dxT + dyT * dyT));
+              const dxH = (c - cx) / 0.95, dyH = (r - (cy - 1.35)) / 0.95;
+              const head = 7.2 * Math.exp(-(dxH * dxH + dyH * dyH));
+              temp += Math.max(torso, head);
+            }
+            grid[r * 8 + c] = Math.round(temp * 10) / 10;
+          }
+        }
+        const sorted = [...grid].sort((a, b) => a - b);
+        const amb = sorted[12];
+        const max = sorted[63];
+        const warm = grid.filter((t) => t - amb >= 3.0).length;
+        applyFrame({
+          presence: (max - amb >= 3.0) && (warm >= 3),
+          max_c: max,
+          amb_c: amb,
+          warm_px: warm,
+          grid,
+          transport: 'mock',
+        });
+      }
+
+      async function toggleMockBlob() {
+        hideUnavailable();
+        if (state.transport !== 'mock') {
+          await disconnectAll(true);
+          state.transport = 'mock';
+          state.mockPresence = true;
+          logLine('INFO Started Mock AMG8833 8x8 Thermal Blob simulator', 'tx');
+          tickMockFrame();
+          state.mockTimer = setInterval(tickMockFrame, 150);
+          return;
+        }
+        state.mockPresence = !state.mockPresence;
+        logLine(`INFO Mock thermal blob ${state.mockPresence ? 'ENTERED FOV' : 'CLEARED FOV'}`, 'tx');
+        tickMockFrame();
+      }
+
+      function moveMockBlob(idx, activateOnClick) {
+        if (state.transport !== 'mock') return;
+        state.mockCx = idx % 8;
+        state.mockCy = Math.floor(idx / 8);
+        if (activateOnClick && !state.mockPresence) {
+          state.mockPresence = true;
+        }
+        tickMockFrame();
+      }
+
+      // Wire UI Listeners
+      els.btnSerial.addEventListener('click', connectSerial);
+      els.btnBle.addEventListener('click', connectBluetooth);
+      els.btnMock.addEventListener('click', toggleMockBlob);
+      els.btnDisconnect.addEventListener('click', () => disconnectAll(false));
+      els.dismissAlert.addEventListener('click', hideUnavailable);
+      els.btnClearLog.addEventListener('click', () => { els.logBox.innerHTML = ''; });
+      els.toggleLabels.addEventListener('change', (e) => {
+        state.showLabels = e.target.checked;
+        renderHeatmap();
+      });
+      els.cueInput.addEventListener('input', updateCueByteMeta);
+
+      els.stateButtons.querySelectorAll('button[data-state]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const st = btn.dataset.state;
+          state.podState = st;
+          els.stateButtons.querySelectorAll('button').forEach((b) => {
+            b.className = '';
+          });
+          btn.className = `st-${st.toLowerCase()}`;
+          void sendCommand(`STATE:${st}`);
+          renderOled96x64();
+        });
+      });
+
+      els.cueForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const clean = sanitizeCue(els.cueInput.value);
+        els.cueInput.value = clean;
+        state.activeCue = clean;
+        void sendCommand(`CUE:${clean}`);
+        renderAll();
+      });
+
+      document.querySelectorAll('.presets button[data-cue]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const clean = sanitizeCue(btn.dataset.cue);
+          els.cueInput.value = clean;
+          state.activeCue = clean;
+          void sendCommand(`CUE:${clean}`);
+          renderAll();
+        });
+      });
+
+      logLine('Ready. Connect TinyScreen+ via Web Serial / Web Bluetooth, or click Simulate Presence.', 'rx');
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
